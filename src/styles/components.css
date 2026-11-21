@@ -11,7 +11,7 @@
   font-family: var(--font-sans); transition: all 0.1s;
 }
 .btn:hover   { background: var(--sand2); }
-.btn-a       { background: var(--a); color: #FDF6EC; border-color: var(--a); }
+.btn-a       { background: var(--a); color: var(--a-on); border-color: var(--a); }
 .btn-a:hover { background: var(--a2); }
 .btn-sm      { padding: 4px 9px; font-size: 11px; }
 .btn-ghost   { background: transparent; border: none; cursor: pointer; color: var(--stone); font-family: var(--font-sans); font-size: 12px; padding: 4px 8px; border-radius: var(--rr); }
@@ -185,7 +185,7 @@ tr:hover td      { background: var(--sand); }
 /* ── Transaction row backgrounds ── */
 .txn-row--done     { background: var(--bg-row-done); }
 .txn-row--pending  { background: var(--bg-row-todo); }
-.txn-row--selected { background: rgba(186,117,23,0.15) !important; }
+.txn-row--selected { background: rgba(var(--a-rgb),0.15) !important; }
 
 /* ── Account tab strip ── */
 .acct-tab-strip { border-bottom: 0.5px solid var(--bd); overflow: hidden; width: 100%; display: flex; align-items: stretch; }
@@ -203,7 +203,7 @@ tr:hover td      { background: var(--sand); }
   transition: color 0.1s; flex-shrink: 0;
 }
 .acct-tab-btn:hover { color: var(--ink); }
-.acct-tab-btn--active { color: var(--ink); font-weight: 500; border-bottom-color: var(--tab-active-color, #BA7517); }
+.acct-tab-btn--active { color: var(--ink); font-weight: 500; border-bottom-color: var(--tab-active-color, var(--a)); }
 .acct-tab-btn--warn.acct-tab-btn--active { border-bottom-color: var(--rd); }
 .acct-tab-dot  { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .acct-tab-badge { font-size: 10px; font-weight: 500; background: var(--sand2); color: var(--stone); padding: 1px 5px; border-radius: 99px; }

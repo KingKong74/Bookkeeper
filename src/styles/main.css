@@ -5,6 +5,7 @@
  * Edit individual files for targeted changes:
  *   tokens.css     — CSS variables, reset, shell
  *   dark.css       — Dark mode overrides
+ *   palettes.css   — Alternate palettes (amber dark, indigo light)
  *   sidebar.css    — Left nav sidebar
  *   layout.css     — Main panel, topbar
  *   components.css — Buttons, cards, modals, tables, pills
@@ -13,6 +14,7 @@
 
 @import './tokens.css';
 @import './dark.css';
+@import './palettes.css';
 @import './sidebar.css';
 @import './layout.css';
 @import './components.css';

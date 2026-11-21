@@ -12,6 +12,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Badge } from '../ui/index';
 import { fyLabel, dateRangeLabel } from '../../utils/helpers';
 import { useApp } from '../../context/AppContext';
+import { applyTheme } from '../../utils/theme';
 
 const NAV_GROUPS = [
   { label: null, items: [
@@ -107,8 +108,7 @@ export function Sidebar({ currentView, onNavigate, badges = {}, user, orgName, o
       flipLocked.current = true;
       setFlipPhase('out');
       setTimeout(() => {
-        document.documentElement.setAttribute('data-theme', nextDark ? 'dark' : 'light');
-        localStorage.setItem('pref_dark_mode', nextDark ? 'true' : 'false');
+        applyTheme(nextDark);
         setIsDark(nextDark);
         setImgDark(nextDark);
         setFlipPhase('in');
@@ -140,8 +140,7 @@ export function Sidebar({ currentView, onNavigate, badges = {}, user, orgName, o
 
     // At 130ms (end of spin-out = midpoint): apply theme + swap image + swap favicon
     setTimeout(() => {
-      document.documentElement.setAttribute('data-theme', nextDark ? 'dark' : 'light');
-      localStorage.setItem('pref_dark_mode', nextDark ? 'true' : 'false');
+      applyTheme(nextDark);
       setIsDark(nextDark);
       setImgDark(nextDark);
       // Swap favicon at same moment as icon flip

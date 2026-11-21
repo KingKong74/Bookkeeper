@@ -6,10 +6,11 @@
  */
 
 import React from 'react';
+import { applyTheme, isDarkPref } from './utils/theme';
 
-// ── Apply dark mode before first render (avoids flash) ────────────────────────
-const isDark = localStorage.getItem('pref_dark_mode') === 'true';
-if (isDark) document.documentElement.setAttribute('data-theme', 'dark');
+// ── Apply theme + palette before first render (avoids flash) ──────────────────
+const isDark = isDarkPref();
+applyTheme(isDark);
 
 // ── Set favicon to match current theme ───────────────────────────────────────
 function setFavicon(dark) {

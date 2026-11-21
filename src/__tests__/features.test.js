@@ -29,12 +29,12 @@ describe('Transactions', () => {
   it('inline payee picker',    () => expect(has(f,'InlinePayeePicker')).toBe(true));
   it('inline desc editor',     () => expect(has(f,'InlineDescEditor')).toBe(true));
   it('create cat on spot',     () => expect(has(f,'onCreateCat')).toBe(true));
-  it('account column',         () => expect(has(f,'accountTab===null')).toBe(true));
+  it('source column',          () => expect(has(f,'accountTab === null')).toBe(true));
   it('reconciliation panel',   () => expect(has(f,'recon.total')).toBe(true));
-  it('status column',          () => expect(has(f,"status==='done'")).toBe(true));
+  it('status chips',           () => expect(has(f,'tx-chip--sug') && has(f,'tx-chip--todo')).toBe(true));
   it('toast delete',           () => expect(has(f,'DeleteToast')).toBe(true));
   it('2.5s fade',              () => expect(has(f,'2500')).toBe(true));
-  it('amber row bg',           () => expect(has(f,'txn-row--done') || has(f,'#FAF3E4')).toBe(true));
+  it('selected row highlight', () => expect(has(f,"isSelected && 'sel'")).toBe(true));
 });
 
 describe('TransactionModal', () => {
@@ -154,7 +154,7 @@ describe('ChartOfAccounts - drill edit', () => {
 describe('Transactions - opaque inputs', () => {
   const f = ['views/Banking/Transactions/index.jsx','views/Banking/Transactions/TransactionFilters.jsx','views/Banking/Transactions/TransactionRow.jsx','views/Banking/Transactions/InlineCatPicker.jsx','views/Banking/Transactions/InlinePayeePicker.jsx','views/Banking/Transactions/InlineDescEditor.jsx','views/Banking/Transactions/DeleteToast.jsx','views/Banking/Transactions/MakeRulePrompt.jsx','views/Banking/Transactions/transactionHelpers.js'];
   it('cat input fully opaque',             () => expect(has(f,"background: 'var(--bg-card)'") || has(f,"background:'var(--bg-card)'")).toBe(true));
-  it('apply button soft green',            () => expect(has(f,"background:'var(--gnb)'"  )).toBe(true));
+  it('accept suggestion button',          () => expect(has(f,'className="tx-accept"')).toBe(true));
   it('smart keyword extraction',           () => expect(has(f,'meaningful')).toBe(true));
 });
 

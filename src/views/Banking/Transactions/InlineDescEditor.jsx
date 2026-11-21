@@ -22,7 +22,7 @@ export function InlineDescEditor({ txnId, value, note, onSave }) {
         onBlur={commit}
         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit(); } if (e.key === 'Escape') { setDraft(value); setEditing(false); } }}
         onClick={e => e.stopPropagation()}
-        style={{ width:'100%', padding:'2px 4px', fontSize:12, border:'0.5px solid var(--a)', borderRadius:'var(--rr)', background:'#fff', fontFamily:'var(--font-sans)', outline:'none' }}
+        style={{ width:'100%', padding:'4px 6px', fontSize:13.5, border:'0.5px solid var(--a)', borderRadius:'var(--rr)', background:'var(--bg-card)', color:'var(--ink)', fontFamily:'var(--font-sans)', outline:'none' }}
       />
     );
   }

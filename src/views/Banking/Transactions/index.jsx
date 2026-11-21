@@ -1,7 +1,8 @@
 /**
  * views/Banking/Transactions/index.jsx
  * Page orchestrator — state, handlers, data flow.
- * UI is delegated to TransactionFilters, TransactionRow, and overlay components.
+ * Ledger layout (design 2): header, stat strip, status tabs + account chips,
+ * filter row, then the table. UI lives in TransactionFilters and TransactionRow.
  */
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useApp } from '../../../context/AppContext';
@@ -22,7 +23,7 @@ import { SUPPRESS_KEY_PAYEE, SUPPRESS_KEY_CAT, recordSuppression, isSuppressed }
 
 const CAT_TYPE_ORDER = ['income', 'expense', 'asset', 'liability', 'equity'];
 
-export function Transactions({ defaultAccountTab = null, onClearDefaultTab }) {
+export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNavigate }) {
   const { txns, setTxns, cats, setCats, catMap, rules, setRules, payees, setPayees,
           accounts, journals, setJournals, dateFrom, dateTo, toast, org, user, PALETTE,
           refreshData } = useApp();
@@ -33,7 +34,6 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab }) {
   const [typeFilter,    setTypeFilter]    = useState('');
   const [payeeFilter,   setPayeeFilter]   = useState('');
   const [selected,      setSelected]      = useState(new Set());
-  const [compactView,   setCompactView]   = useState(true);   // Reconcile tab view mode
   const [showFilter,    setShowFilter]    = useState(false);  // Filter panel open
   // Local date range — only active when filter is open and user sets dates
   const [localDateFrom, setLocalDateFrom] = useState('');
@@ -129,23 +129,6 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab }) {
     return g;
   }, [cats]);
 
-  const acctBalances = useMemo(() => {
-    // Group txns by account first (one pass) then calculate balance per account
-    const sumByAcct = {};
-    (txns || []).forEach(t => {
-      if (!t.account_id) return;
-      sumByAcct[t.account_id] = (sumByAcct[t.account_id] || 0) + (t.amt ?? 0);
-    });
-    const map = {};
-    (accounts || []).forEach(a => {
-      const sum  = sumByAcct[a.id] || 0;
-      const ob   = parseFloat(a.opening_balance) || 0;
-      const isCC = a.type === 'credit_card' || a.type === 'loan';
-      map[a.id]  = isCC ? ob - sum : ob + sum;
-    });
-    return map;
-  }, [accounts, txns]);
-
   const baseFt = useMemo(() => {
     // If local date filter set, use it; otherwise show ALL transactions (no date limit)
     let ft = (localDateFrom && localDateTo)
@@ -183,12 +166,13 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab }) {
   // Reconcile: needs categorisation
   if (allocTab === 'uncategorised') ft = ft.filter(t => !t.cat);
   // Bank Statements: all imported bank transactions (reconciled + unreconciled)
-  if (allocTab === 'categorised')   ft = ft.filter(t => t.imported || !!t.account_id);
+  if (allocTab === 'categorised')   ft = ft.filter(t => !!t.cat);
   // Account Transactions ('all'): no extra filter — shows everything
-  if (search)       ft = ft.filter(t => t.desc.toLowerCase().includes(search.toLowerCase()) || (t.payee || '').toLowerCase().includes(search.toLowerCase()) || t.date.includes(search));
+  if (search) { const q = search.toLowerCase(); ft = ft.filter(t => (t.desc || '').toLowerCase().includes(q) || (t.payee || '').toLowerCase().includes(q) || (t.date || '').includes(q) || Math.abs(t.amt ?? 0).toFixed(2).includes(q)); }
   if (typeFilter === 'in')  ft = ft.filter(t => t.amt > 0);
   if (typeFilter === 'out') ft = ft.filter(t => t.amt < 0);
-  if (payeeFilter) ft = ft.filter(t => t.payee === payeeFilter);
+  if (payeeFilter === '__none') ft = ft.filter(t => !t.payee);
+  else if (payeeFilter) ft = ft.filter(t => t.payee === payeeFilter);
   ft = [...ft].sort((a, b) => {
     let av, bv;
     if      (sortCol === 'date')  { av = a.date || '';  bv = b.date || ''; }
@@ -215,7 +199,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab }) {
     return 0;
   });
   if (typeof window !== 'undefined') window.__ledgerFt = ft;
-  const showBalance = allocTab === 'categorised' && !!accountTab && accountTab !== 'unlinked'; // Balance column only on Bank Statements for a single account
+  const showBalance = allocTab === 'all' && !!accountTab && accountTab !== 'unlinked'; // Running balance only for a single account's full list
 
   // Running balance: computed directly from ft (the displayed rows) in display order.
   // This guarantees the balance shown for each row matches exactly the order the user sees.
@@ -255,6 +239,37 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab }) {
 
   const ua            = baseFt.filter(t => !t.cat).length;
   const unlinkedCount = useMemo(() => (txns || []).filter(t => !t.account_id).length, [txns]);
+
+  // Leaf-account suggestion for a txn (parents with active children aren't assignable)
+  function sugFor(t) {
+    const sid = !t.cat && pendingCatMap[t.id]?.sugCat;
+    if (!sid || !catMap[sid]) return null;
+    return (cats || []).some(ch => ch.parent_id === sid && ch.is_active !== false) ? null : sid;
+  }
+  const sugIds    = ft.filter(t => sugFor(t)).map(t => t.id);
+  const selSugIds = sugIds.filter(id => selected.has(id));
+
+  // Accept many suggestions: optimistic UI, then sequential batches (avoid connection exhaustion)
+  async function acceptSuggestions(ids) {
+    const picks = ids.map(id => { const t = txns.find(x => x.id === id); return t ? { t, catId: sugFor(t) } : null; }).filter(p => p && p.catId);
+    if (!picks.length) return;
+    const byId = Object.fromEntries(picks.map(p => [p.t.id, p.catId]));
+    setTxns(p => (p || []).map(t => byId[t.id] ? { ...t, cat: byId[t.id], category_id: byId[t.id] } : t));
+    clearSel();
+    toast(`Accepted ${picks.length} suggestion${picks.length === 1 ? '' : 's'}.`);
+    const BATCH = 5;
+    for (let i = 0; i < picks.length; i += BATCH) {
+      await Promise.allSettled(picks.slice(i, i + BATCH).map(({ t, catId }) => {
+        const acct = t.account_id ? (accounts || []).find(a => a.id === t.account_id) : null;
+        logAudit({ orgId: org.id, userId: user?.id, transaction: t, action: 'category_changed', changedFields: { category: { from: 'Unallocated', to: catMap[catId]?.l } } }).catch(() => {});
+        return updateTransaction(t.id, { category_id: catId })
+          .then(() => postCategoryJournal(org.id, t, catMap[catId], acct))
+          .catch(e => console.warn('Accept suggestion failed:', e.message));
+      }));
+      if (i + BATCH < picks.length) await new Promise(r => setTimeout(r, 80));
+    }
+    import('../../../services/journalService').then(({ fetchJournals }) => fetchJournals(org.id).then(setJournals).catch(() => {}));
+  }
 
   // ── Handlers ──────────────────────────────────────────────────────────────
   async function allocateCat(txnId, catId) {
@@ -462,134 +477,87 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab }) {
 
   return (
     <>
-      <div className="card" style={{ marginBottom: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottom: 'none' }}>
+      <div className="tx-page">
         <TransactionFilters
-          accounts={accounts} txns={txns} dateFrom={dateFrom} dateTo={dateTo}
-          accountTab={accountTab} switchAccount={switchAccount} acctBalances={acctBalances} unlinkedCount={unlinkedCount}
+          accounts={accounts} txns={txns}
+          accountTab={accountTab} switchAccount={switchAccount} unlinkedCount={unlinkedCount}
           recon={recon}
           allocTab={allocTab} setAllocTab={setAllocTab} ua={ua}
           search={search} setSearch={setSearch} typeFilter={typeFilter} setTypeFilter={setTypeFilter}
           payeeFilter={payeeFilter} setPayeeFilter={setPayeeFilter} payees={payees}
-          selected={selected} clearSel={clearSel} selectAll={selectAll} ft={ft}
+          selected={selected} clearSel={clearSel} ft={ft}
           bulkCatDD={bulkCatDD} setBulkCatDD={setBulkCatDD} bulkBtnRef={bulkBtnRef}
           bulkPayeeId={bulkPayeeId} setBulkPayeeId={setBulkPayeeId}
           bulkCatQ={bulkCatQ} setBulkCatQ={setBulkCatQ}
           bulkBankId={bulkBankId} setBulkBankId={setBulkBankId}
           cats={cats} catsByType={catsByType}
           bulkAllocate={bulkAllocate} bulkAssignBank={bulkAssignBank}
-          setShowAdd={setShowAdd}
+          sugIds={sugIds} selSugIds={selSugIds} acceptSuggestions={acceptSuggestions}
+          setShowAdd={setShowAdd} onImport={onNavigate ? () => onNavigate('import') : null}
           allTxns={txns}
-          totalCount={txns?.length ?? 0}
-          totalCount={txns?.length ?? 0}
-          baseFtCount={baseFt.length}
-          compactView={compactView}
-          setCompactView={setCompactView}
-          showFilter={showFilter}
-          setShowFilter={setShowFilter}
-          localDateFrom={localDateFrom}
-          setLocalDateFrom={setLocalDateFrom}
-          localDateTo={localDateTo}
-          setLocalDateTo={setLocalDateTo}
+          showFilter={showFilter} setShowFilter={setShowFilter}
+          localDateFrom={localDateFrom} setLocalDateFrom={setLocalDateFrom}
+          localDateTo={localDateTo} setLocalDateTo={setLocalDateTo}
         />
 
-        {/* Table — two layouts: Xero-style 2-panel (Reconcile, non-compact) vs compact */}
-        {(() => {
-          const isXero = allocTab === 'uncategorised' && !compactView;
-          return (
-        <div style={isXero ? { maxWidth: 860, margin: '0 auto' } : {}}>
-        <table style={{ tableLayout: 'fixed', width: '100%' }}>
-          <colgroup>
-            <col style={{ width: 36 }} />
-            {isXero ? (
-              <>
-                <col style={{ width: '43%' }} />
-                <col />
-                <col style={{ width: 28 }} />
-              </>
-            ) : (
-              <>
-                <col style={{ width: 82 }} />
-                <col style={{ width: '22%' }} />
-                <col style={{ width: '17%' }} />
-                <col style={{ width: '19%' }} />
-                <col style={{ width: 74 }} />
-                <col style={{ width: 74 }} />
-                {showBalance && <col style={{ width: 78 }} />}
-                {accountTab === null && <col style={{ width: 82 }} />}
-                <col style={{ width: 58 }} />
-                <col style={{ width: 26 }} />
-              </>
-            )}
-          </colgroup>
-          <thead>
-            <tr>
-              <th style={{ padding:'0 0 0 10px', verticalAlign:'middle', textAlign:'left' }}>
-                <input type="checkbox" checked={ft.length > 0 && ft.every(t => selected.has(t.id))} onChange={e => e.target.checked ? selectAll() : setSelected(new Set())} style={{ cursor: 'pointer', display: 'block' }} />
-              </th>
-              {isXero ? (
-                // 2-panel: minimal headers
-                <>
-                  <th style={{ fontWeight: 500, fontSize: 11, color: 'var(--stone)', borderRight: '0.5px solid var(--bd)', paddingLeft: 6 }}>
-                    Bank statement line
+        <div className="tx-table-wrap">
+          <table className="tx-table">
+            <colgroup>
+              <col style={{ width: 32 }} />
+              <col style={{ width: 76 }} />
+              <col />
+              <col style={{ width: 160 }} />
+              <col style={{ width: 270 }} />
+              {accountTab === null && <col style={{ width: 150 }} />}
+              {showBalance && <col style={{ width: 110 }} />}
+              <col style={{ width: 116 }} />
+              <col style={{ width: 56 }} />
+            </colgroup>
+            <thead>
+              <tr>
+                <th className="tx-nosort">
+                  <input type="checkbox" className="tx-check" checked={ft.length > 0 && ft.every(t => selected.has(t.id))} onChange={e => e.target.checked ? selectAll() : setSelected(new Set())} />
+                </th>
+                {[['date', 'Date'], ['desc', 'Description'], ['payee', 'Payee'], ['cat', 'Category']].map(([col, label]) => (
+                  <th key={col} className={sortCol === col ? 'sorted' : ''} onClick={() => toggleSort(col)}>
+                    {label}<span className="tx-sort">{sortCol === col ? (sortDir === 'asc' ? '▲' : '▼') : '⇅'}</span>
                   </th>
-                  <th style={{ fontWeight: 500, fontSize: 11, color: 'var(--stone)', paddingLeft: 16 }}>
-                    Who / What / Why
-                  </th>
-                  <th />
-                </>
-              ) : (
-                // Compact: full column headers
-                <>
-                  {[['date', 'Date'], ['desc', 'Description'], ['payee', 'Payee'], ['cat', 'Account']].map(([col, label]) => (
-                    <th key={col} onClick={() => toggleSort(col)} style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}>
-                      {label}
-                      <span style={{ marginLeft: 4, fontSize: 9, opacity: sortCol === col ? 0.9 : 0.3 }}>{sortCol === col ? (sortDir === 'asc' ? '▲' : '▼') : '⇅'}</span>
-                    </th>
-                  ))}
-                  <th className="tr" onClick={() => toggleSort('amt')} style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap', color: 'var(--rd)' }}>
-                    Spent <span style={{ marginLeft: 3, fontSize: 9, opacity: sortCol === 'amt' ? 0.9 : 0.3 }}>{sortCol === 'amt' ? (sortDir === 'asc' ? '▲' : '▼') : '⇅'}</span>
-                  </th>
-                  <th className="tr" onClick={() => toggleSort('amt')} style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap', color: 'var(--gn)' }}>
-                    Received <span style={{ marginLeft: 3, fontSize: 9, opacity: 0.3 }}>⇅</span>
-                  </th>
-                  {showBalance && <th className="tr" style={{ color: 'var(--stone)', whiteSpace: 'nowrap' }}>Balance</th>}
-                  {accountTab === null && <th style={{ whiteSpace: 'nowrap' }}>Source</th>}
-                  <th style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>Status</th>
-                  <th />
-                </>
+                ))}
+                {accountTab === null && <th className="tx-nosort">Source</th>}
+                {showBalance && <th className="tx-nosort" style={{ textAlign: 'right' }}>Balance</th>}
+                <th className={sortCol === 'amt' ? 'sorted' : ''} onClick={() => toggleSort('amt')} style={{ textAlign: 'right' }}>
+                  Amount<span className="tx-sort">{sortCol === 'amt' ? (sortDir === 'asc' ? '▲' : '▼') : '⇅'}</span>
+                </th>
+                <th className="tx-nosort" />
+              </tr>
+            </thead>
+            <tbody>
+              {ft.map(t => (
+                <TransactionRow
+                  key={t.id}
+                  t={t}
+                  cats={cats} catMap={catMap} payees={payees} setPayees={setPayees}
+                  accounts={accounts} accountTab={accountTab}
+                  pendingCatMap={pendingCatMap} justAllocated={justAllocated} selected={selected}
+                  allocateCat={allocateCat} allocatePayee={allocatePayee}
+                  saveDesc={saveDesc} handleCreateCat={handleCreateCat}
+                  toggleSelect={toggleSelect} requestDelete={requestDelete} setDetailId={setDetailId}
+                  org={org} PALETTE={PALETTE}
+                  runningBal={showBalance ? runningBal[t.id] : null}
+                  showBalance={showBalance}
+                />
+              ))}
+              {ft.length === 0 && (
+                <tr><td colSpan={7 + (accountTab === null ? 1 : 0) + (showBalance ? 1 : 0)} className="tx-empty">
+                  {accountTab === 'unlinked' ? 'No unlinked transactions — all transactions are assigned to a bank account.'
+                    : accountTab && baseFt.length === 0 ? 'No transactions linked to this account.'
+                    : allocTab === 'uncategorised' && !search && !typeFilter && !payeeFilter ? 'All caught up — nothing to review.'
+                    : 'No transactions match these filters.'}
+                </td></tr>
               )}
-            </tr>
-          </thead>
-          <tbody>
-            {ft.map(t => (
-              <TransactionRow
-                key={t.id}
-                t={t}
-                cats={cats} catMap={catMap} payees={payees} setPayees={setPayees}
-                accounts={accounts} accountTab={accountTab}
-                pendingCatMap={pendingCatMap} justAllocated={justAllocated} selected={selected}
-                allocateCat={allocateCat} allocatePayee={allocatePayee}
-                saveDesc={saveDesc} handleCreateCat={handleCreateCat}
-                toggleSelect={toggleSelect} requestDelete={requestDelete} setDetailId={setDetailId}
-                org={org} PALETTE={PALETTE}
-                runningBal={showBalance ? runningBal[t.id] : null}
-                showBalance={showBalance}
-                compactView={compactView}
-                allocTab={allocTab}
-              />
-            ))}
-            {ft.length === 0 && (
-              <tr><td colSpan={(accountTab === null ? 1 : 0) + (showBalance ? 1 : 0) + 8} style={{ textAlign: 'center', padding: 24, color: 'var(--stone)' }}>
-                {accountTab === 'unlinked' ? 'No unlinked transactions — all transactions are assigned to a bank account.'
-                  : accountTab && baseFt.length === 0 ? 'No transactions linked to this account.'
-                  : 'No transactions match your filters.'}
-              </td></tr>
-            )}
-          </tbody>
-        </table>
+            </tbody>
+          </table>
         </div>
-          );
-        })()}
       </div>
 
       {/* Create-category modal */}

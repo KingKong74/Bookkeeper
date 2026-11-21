@@ -8,16 +8,10 @@
 
 import { useState, useEffect } from 'react';
 
-const STORAGE_KEY = 'pref_dark_mode';
+import { applyTheme, isDarkPref } from '../utils/theme';
 
-function readDark() {
-  return localStorage.getItem(STORAGE_KEY) === 'true';
-}
-
-function applyDark(dark) {
-  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-  localStorage.setItem(STORAGE_KEY, dark ? 'true' : 'false');
-}
+const readDark  = isDarkPref;
+const applyDark = applyTheme;
 
 export function useTheme() {
   const [dark, setDark] = useState(readDark);

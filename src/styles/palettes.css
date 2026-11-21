@@ -1,0 +1,61 @@
+/* Alternate palettes — selected in Settings › Display.
+   data-palette on <html> picks the accent family for the current mode.
+   Defaults (no override needed): light = amber (tokens.css), dark = indigo (dark.css). */
+
+/* ── Amber dark — warm charcoal with amber accent ── */
+[data-theme="dark"][data-palette="amber"] {
+  --sand:  #131210;
+  --sand2: #1A1917;
+  --sand3: #22201D;
+  --sand4: #2A2723;
+  --sb-bg: #0F0E0D;
+  --stone:  #8A8277;
+  --stone2: #B3ABA0;
+  --ink:    #EDE8E1;
+  --a:  #BA7517;
+  --a-rgb: 186,117,23;
+  --a-hover: #CC8424;
+  --a-on: #1A1208;
+  --a-tx: #E2A048;
+  --a-tx2: #F0C989;
+  --al: rgba(186,117,23,0.14);
+  --ab: rgba(186,117,23,0.08);
+  --a2: #E2A048;
+  --gn:  #7CC08A;
+  --gnb: rgba(124,192,138,0.12);
+  --rd:  #E58A7E;
+  --rdb: rgba(229,138,126,0.12);
+  --bd:  rgba(236,226,212,0.08);
+  --bd2: rgba(236,226,212,0.16);
+  --bg-card:     #1A1917;
+  --bg-row-done: rgba(186,117,23,0.05);
+  --bg-row-todo: #1A1917;
+}
+
+/* ── Indigo light — cool neutrals with indigo accent ── */
+[data-theme="light"][data-palette="indigo"] {
+  --sand:  #F5F6FB;
+  --sand2: #ECEEF7;
+  --sand3: #E1E4F0;
+  --sand4: #C5CADB;
+  --sb-bg: #141627;
+  --stone:  #6B7085;
+  --stone2: #454A5E;
+  --ink:    #1E2133;
+  --a:  #4F46E5;
+  --a-rgb: 79,70,229;
+  --a-hover: #4338CA;
+  --a-on: #FFFFFF;
+  --a-tx: #C7D2FE;
+  --a-tx2: #E0E7FF;
+  --al: #E0E7FF;
+  --ab: #EEF2FF;
+  --a2: #3730A3;
+  --bd:  rgba(70,80,120,0.13);
+  --bd2: rgba(70,80,120,0.25);
+  --bg-card:     #FCFCFF;
+  --bg-row-done: rgba(79,70,229,0.05);
+  --bg-row-todo: #FCFCFF;
+}
+[data-theme="light"][data-palette="indigo"] .sb-name { color: #EEF0FA; }
+[data-theme="light"][data-palette="indigo"] .coa-expense { background: var(--al); color: var(--a2); }

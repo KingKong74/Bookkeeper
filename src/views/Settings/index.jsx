@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { updateOrgSetting, upsertMerchantHint, disableMerchantHint } from '../../lib/supabase';
 import { clearSessionPref } from '../../hooks/useSessionPref';
+import { PALETTES, getPalette, setPalette } from '../../utils/theme';
 
 function Section({ title, children }) {
   return (
@@ -23,6 +24,24 @@ function Row({ label, sub, children }) {
         {sub && <div style={{ fontSize:11.5, color:'var(--stone)', marginTop:2 }}>{sub}</div>}
       </div>
       <div style={{ flexShrink:0, marginLeft:16 }}>{children}</div>
+    </div>
+  );
+}
+
+function PalettePicker({ value, onChange }) {
+  return (
+    <div style={{ display:'flex', gap:6 }}>
+      {PALETTES.map(p => {
+        const on = value === p.id;
+        return (
+          <button key={p.id} type="button" onClick={() => onChange(p.id)} aria-pressed={on}
+            style={{ display:'flex', alignItems:'center', gap:7, height:28, padding:'0 10px', borderRadius:'var(--rr)', cursor:'pointer', fontSize:12, fontFamily:'var(--font-sans)',
+              border: on ? '1px solid var(--a)' : '0.5px solid var(--bd2)', background: on ? 'var(--al)' : 'var(--bg-card)', color:'var(--ink)', fontWeight: on ? 500 : 400 }}>
+            <span style={{ width:10, height:10, borderRadius:3, background:p.swatch }} />
+            {p.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -47,11 +66,8 @@ export function Settings() {
   const [dateFormat,   setDateFormat]   = useState(() => localStorage.getItem('pref_date_format')  || 'dd/mm/yyyy');
   const [fyCutoff,     setFyCutoff]     = useState(() => localStorage.getItem('pref_fy_cutoff')    || 'july');
   const [darkMode,     setDarkMode]     = useState(() => localStorage.getItem('pref_dark_mode') === 'true');
-
-  // Apply dark mode on mount and when toggled
-  React.useEffect(() => {
-    document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : 'light');
-  }, [darkMode]);
+  const [lightPalette, setLightPalette] = useState(() => getPalette('light'));
+  const [darkPalette,  setDarkPalette]  = useState(() => getPalette('dark'));
 
   function savePref(k, v) { localStorage.setItem(`pref_${k}`, v); }
   function toggle(k, setter, v) { setter(v); savePref(k, v); }
@@ -80,6 +96,12 @@ export function Settings() {
             // Fire event so Sidebar can animate the logo flip
             window.dispatchEvent(new CustomEvent('ledger:theme-toggle', { detail: { dark: v } }));
           }} />
+        </Row>
+        <Row label="Light mode colours" sub="Accent palette used in light mode">
+          <PalettePicker value={lightPalette} onChange={v => { setLightPalette(v); setPalette('light', v); }} />
+        </Row>
+        <Row label="Dark mode colours" sub="Accent palette used in dark mode">
+          <PalettePicker value={darkPalette} onChange={v => { setDarkPalette(v); setPalette('dark', v); }} />
         </Row>
         <Row label="Show cents" sub="Display decimal places on whole dollar amounts"><Toggle value={showCents} onChange={v=>toggle('show_cents',setShowCents,v)} /></Row>
         <Row label="Compact rows" sub="Reduce row height in transaction table"><Toggle value={compactRows} onChange={v=>toggle('compact_rows',setCompactRows,v)} /></Row>

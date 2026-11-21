@@ -34,6 +34,14 @@
   --al: #FAEEDA;
   --ab: #FDF6EC;
   --a2: #854F0B;
+  --a-rgb:   186, 117, 23;  /* accent as r,g,b for rgba() tints */
+  --a-hover: #9C6213;
+  --a-on:    #FDF6EC;       /* text on solid accent */
+  --a-tx:    #FAEEDA;       /* accent text on the dark sidebar */
+  --a-tx2:   #FAEEDA;
+
+  /* Sidebar (dark in both modes) */
+  --sb-bg: #1A1714;
 
   /* Semantic colours */
   --gn:  #3B6D11;
@@ -54,7 +62,7 @@
 
   /* Semantic background tokens */
   --bg-card:     #FDFAF6;
-  --bg-row-done: rgba(186, 117, 23, 0.06);
+  --bg-row-done: rgba(var(--a-rgb), 0.06);
   --bg-row-todo: #FDFAF6;
 }
 

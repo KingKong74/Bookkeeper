@@ -23,6 +23,7 @@ import { AuditTrailReport } from './views/Reports/AuditTrailReport';
 import { Settings } from './views/Settings/index';
 import { filterByDateRange, runAutoCatRules, dateRangeLabel, fyLabel } from './utils/helpers';
 import { signOut } from './lib/supabase';
+import { applyTheme } from './utils/theme';
 
 const VIEW_TITLES = {
   dashboard:'Dashboard', transactions:'Transactions', approve:'Auto-categorise',
@@ -42,10 +43,7 @@ export default function App() {
   } = useApp();
 
   // Apply saved theme immediately on mount
-  useEffect(() => {
-    const dark = localStorage.getItem('pref_dark_mode') === 'true';
-    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-  }, []);
+  useEffect(() => { applyTheme(); }, []);
 
   const [view, setView] = useState('dashboard');
   // sandboxParsedFiles persists across navigation within session (sessionStorage).
@@ -87,7 +85,7 @@ export default function App() {
   function renderView() {
     switch (view) {
       case 'dashboard':    return <Dashboard       onNavigate={navigateTo} />;
-      case 'transactions': return <Transactions defaultAccountTab={defaultAccountTab} onClearDefaultTab={() => setDefaultAccountTab(null)} />;
+      case 'transactions': return <Transactions defaultAccountTab={defaultAccountTab} onClearDefaultTab={() => setDefaultAccountTab(null)} onNavigate={navigateTo} />;
       case 'approve':      return <AutoCategorise  onNavigate={navigateTo} />;
       case 'import':       return <ImportStatement onNavigate={navigateTo} initialParsedFiles={sandboxParsedFiles} onClearInitial={() => setSandboxParsedFiles(null)} />;
       case 'accounts':     return <BankAccounts

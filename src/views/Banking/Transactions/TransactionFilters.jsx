@@ -1,65 +1,48 @@
 /**
  * views/Banking/Transactions/TransactionFilters.jsx
+ * Everything above the ledger table:
+ *   header (period + actions) → stat strip → status tabs + account chips
+ *   → filter row (search, type, payee, date) or the bulk-selection bar.
  *
- * Alloc tabs:
- *   'uncategorised' = Reconcile        — unreconciled, needs a category
- *   'categorised'   = Bank Statements  — all imported bank transactions
- *   'all'           = Account Transactions — everything
- *
- * Date filtering is tucked into a Filter panel (button top-right).
- * Reconcile tab shows a Compact/Xero toggle.
+ * Status tabs:
+ *   'uncategorised' = To review   — needs a category
+ *   'categorised'   = Categorised — has a category
+ *   'all'           = All
  */
-import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { fmt, filterByDateRange } from '../../../utils/helpers';
+import React, { useRef, useEffect } from 'react';
+import { fmt } from '../../../utils/helpers';
+import { splitMoney } from './transactionHelpers';
 
 const CAT_TYPE_ORDER  = ['income', 'expense', 'asset', 'liability', 'equity'];
 const CAT_TYPE_LABELS = { income: 'Income', expense: 'Expenses', asset: 'Assets', liability: 'Liabilities', equity: 'Equity' };
 const BANK_LABELS     = { checking: 'Checking', savings: 'Savings', credit_card: 'Credit card', loan: 'Loan', investment: 'Investment' };
 
+function Money({ n }) {
+  const { whole, cents } = splitMoney(n);
+  return <>{whole}<span className="tx-cents">{cents}</span></>;
+}
+
 export function TransactionFilters({
-  accounts, txns, dateFrom, dateTo, accountTab, switchAccount, acctBalances, unlinkedCount,
+  accounts, txns, accountTab, switchAccount, unlinkedCount,
   recon,
   allocTab, setAllocTab, ua,
   search, setSearch, typeFilter, setTypeFilter, payeeFilter, setPayeeFilter, payees,
-  selected, clearSel, selectAll, ft,
+  selected, clearSel, ft,
   bulkCatDD, setBulkCatDD, bulkBtnRef,
   bulkPayeeId, setBulkPayeeId, bulkCatQ, setBulkCatQ,
   bulkBankId, setBulkBankId,
   cats, catsByType,
   bulkAllocate, bulkAssignBank,
-  setShowAdd,
+  sugIds, selSugIds, acceptSuggestions,
+  setShowAdd, onImport,
   allTxns,
-  totalCount,
-  baseFtCount,
-  compactView, setCompactView,
   showFilter, setShowFilter,
   localDateFrom, setLocalDateFrom,
   localDateTo,   setLocalDateTo,
 }) {
-  const scrollRef  = useRef(null);
-  const filterRef  = useRef(null);
-  const [canLeft,  setCanLeft]  = useState(false);
-  const [canRight, setCanRight] = useState(false);
+  const filterRef = useRef(null);
 
-  // Arrow visibility — only show when overflow exists
-  const updateArrows = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    setCanLeft(el.scrollLeft > 2);
-    setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
-  }, []);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    updateArrows();
-    el.addEventListener('scroll', updateArrows, { passive: true });
-    const ro = new ResizeObserver(updateArrows);
-    ro.observe(el);
-    return () => { el.removeEventListener('scroll', updateArrows); ro.disconnect(); };
-  }, [updateArrows, accounts]);
-
-  // Close filter panel on outside click
+  // Close date popover on outside click
   useEffect(() => {
     if (!showFilter) return;
     function onOut(e) {
@@ -69,9 +52,8 @@ export function TransactionFilters({
     return () => document.removeEventListener('mousedown', onOut);
   }, [showFilter, setShowFilter]);
 
-  // totalCount is explicitly passed from Transactions/index.jsx = txns.length from context
-  const totalTxnCount = totalCount ?? (allTxns || txns || []).length;
   const hasDateFilter = !!(localDateFrom && localDateTo);
+  const hasFilters    = !!(search || typeFilter || payeeFilter || hasDateFilter);
 
   // Selected account info
   const selectedAcct = accountTab && accountTab !== 'unlinked'
@@ -99,7 +81,6 @@ export function TransactionFilters({
 
   // Moniqr (reconciled) balance = opening_balance + only CATEGORISED transactions.
   // Show "—" when NOTHING has been reconciled (zero categorised txns for this account).
-  // This makes it clear that Moniqr balance only reflects what has actually been matched.
   const moniqrBal = selectedAcct
     ? (() => {
         const reconTxns = (allTxns || txns || []).filter(t => t.account_id === selectedAcct.id && !!t.cat);
@@ -128,250 +109,196 @@ export function TransactionFilters({
     };
     return [fyStart(curFYYear), fyStart(curFYYear - 1)];
   }
+  const fyButtons = getFYButtons();
+  const activeFY  = fyButtons.find(fy => localDateFrom === fy.from && localDateTo === fy.to);
+  const dateLabel = !hasDateFilter ? 'Date' : activeFY ? activeFY.label : `${localDateFrom} → ${localDateTo}`;
+
+  function clearFilters() {
+    setSearch(''); setTypeFilter(''); setPayeeFilter('');
+    setLocalDateFrom(''); setLocalDateTo('');
+  }
+
+  const pct      = recon.total > 0 ? recon.matched / recon.total * 100 : 0;
+  const pctLabel = (pct > 0 && pct < 1 ? pct.toFixed(1) : Math.round(pct)) + '%';
+
+  const tabs = [
+    ['uncategorised', 'To review',   ua],
+    ['categorised',   'Categorised', recon.matched],
+    ['all',           'All',         recon.total],
+  ];
 
   return (
     <>
-      {/* ── Account tabs with conditional arrows ── */}
-      <div className="acct-tab-strip">
-        {canLeft && (
-          <button className="acct-arrow acct-arrow--left" onClick={() => scrollRef.current?.scrollBy({ left: -220, behavior: 'smooth' })} aria-label="Scroll left">‹</button>
-        )}
-        <div className="acct-tab-inner" ref={scrollRef}>
-          <button onClick={() => switchAccount(null)} className={`acct-tab-btn${accountTab === null ? ' acct-tab-btn--active' : ''}`}>
-            All accounts
-            <span className="acct-tab-badge">{totalTxnCount}</span>
-          </button>
-
-          {unlinkedCount > 0 && (
-            <button onClick={() => switchAccount('unlinked')} className={`acct-tab-btn acct-tab-btn--warn${accountTab === 'unlinked' ? ' acct-tab-btn--active' : ''}`}>
-              <span className="acct-tab-dot" style={{ background: 'var(--rd)' }} />
-              Unlinked
-              <span className="acct-tab-badge acct-tab-badge--red">{unlinkedCount}</span>
-            </button>
-          )}
-
-          {(accounts || []).map(a => {
-            const bal    = acctBalances[a.id] ?? 0;
-            const isCC   = a.type === 'credit_card';
-            const active = accountTab === a.id;
-            return (
-              <button key={a.id} onClick={() => switchAccount(a.id)}
-                className={`acct-tab-btn${active ? ' acct-tab-btn--active' : ''}`}
-                style={active ? { '--tab-active-color': a.colour || 'var(--a)' } : {}}>
-                <span className="acct-tab-dot" style={{ background: a.colour || '#888' }} />
-                {a.name}
-                <span className="acct-tab-bal" style={{ color: isCC ? (bal > 0.005 ? 'var(--rd)' : 'var(--gn)') : (bal < -0.005 ? 'var(--rd)' : 'var(--stone2)') }}>
-                  {isCC
-                    ? (bal > 0.005 ? `${fmt(bal)} owed` : bal < -0.005 ? `${fmt(Math.abs(bal))} credit` : '$0.00')
-                    : fmt(bal)
-                  }
-                </span>
-              </button>
-            );
-          })}
+      {/* ── Header ── */}
+      <div className="tx-head">
+        <div className="tx-head-sub">
+          <strong>{selectedAcct ? selectedAcct.name : accountTab === 'unlinked' ? 'Unlinked transactions' : 'All accounts'}</strong>
+          <span>·</span>
+          <span>{hasDateFilter ? dateLabel : 'All dates'}</span>
         </div>
-        {canRight && (
-          <button className="acct-arrow acct-arrow--right" onClick={() => scrollRef.current?.scrollBy({ left: 220, behavior: 'smooth' })} aria-label="Scroll right">›</button>
-        )}
+        <div className="tx-head-actions">
+          {onImport && <button className="tx-btn" onClick={onImport}>Import statement</button>}
+          <button className="tx-btn tx-btn--primary" onClick={() => setShowAdd(true)}>Add transaction</button>
+        </div>
       </div>
 
-      {/* ── Selected account banner ── */}
+      {/* ── Stat strip ── */}
+      <div className="tx-stats">
+        <div className="tx-stat">
+          <span className="tx-stat-lbl">Categorised</span>
+          <span className="tx-stat-val">{recon.matched}<span className="tx-stat-of">of {recon.total} · {pctLabel}</span></span>
+          <div className="tx-bar"><div style={{ width: `${pct}%`, background: pct === 100 ? 'var(--gn)' : undefined }} /></div>
+        </div>
+        <div className="tx-stat">
+          <span className="tx-stat-lbl">To review</span>
+          <span className="tx-stat-val" style={{ color: recon.unmatched > 0 ? 'var(--a2)' : 'var(--stone)' }}>{recon.unmatched}</span>
+        </div>
+        <div className="tx-stat">
+          <span className="tx-stat-lbl">Money in</span>
+          <span className="tx-stat-val"><Money n={recon.totalIn} /></span>
+        </div>
+        <div className="tx-stat">
+          <span className="tx-stat-lbl">Money out</span>
+          <span className="tx-stat-val"><Money n={recon.totalOut} /></span>
+        </div>
+      </div>
+
+      {/* ── Selected account details ── */}
       {selectedAcct && (
-        <div className="acct-banner">
-          <div className="acct-banner-left">
-            <span className="acct-banner-dot" style={{ background: selectedAcct.colour || '#185FA5' }} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="acct-banner-name">
-                {/* Dropdown to switch accounts — looks like a heading */}
-                <select value={accountTab} onChange={e => switchAccount(e.target.value)} className="acct-banner-select">
-                  {(accounts || []).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </select>
-                <span className="acct-banner-chevron">▾</span>
-                {selectedAcct.account_number && (
-                  <span className="acct-banner-acctno">BSB/Acc: {selectedAcct.account_number}</span>
-                )}
-              </div>
-              <div className="acct-banner-meta">
-                {selectedAcct.bank_name
-                  ? <span className="acct-banner-bank">{selectedAcct.bank_name}</span>
-                  : <span className="acct-banner-type">{BANK_LABELS[selectedAcct.type] || selectedAcct.type}</span>
-                }
-                <span className="acct-banner-sep">·</span>
-                <span className="acct-banner-stat-label">Statement balance</span>
-                <span className="acct-banner-stat-val" style={{ color: stmtBal != null && stmtBal < 0 ? 'var(--rd)' : 'var(--ink)' }}>
-                  {stmtBal != null ? fmt(stmtBal) : '—'}
-                </span>
-                <span className="acct-banner-sep">·</span>
-                <span className="acct-banner-stat-label">Moniqr (reconciled)</span>
-                <span className="acct-banner-stat-val" style={{ color: moniqrBal != null && moniqrBal < 0 ? 'var(--rd)' : 'var(--gn)' }}>
-                  {moniqrBal != null ? fmt(moniqrBal) : '—'}
-                </span>
-              </div>
-            </div>
-          </div>
+        <div className="tx-acct-line">
+          <span className="tx-dot" style={{ width: 8, height: 8, background: selectedAcct.colour || '#888' }} />
+          <span>{selectedAcct.bank_name || BANK_LABELS[selectedAcct.type] || selectedAcct.type}</span>
+          {selectedAcct.account_number && <span style={{ fontFamily: 'monospace' }}>{selectedAcct.account_number}</span>}
+          <span>·</span>
+          <span>Statement balance <b style={{ color: stmtBal != null && stmtBal < 0 ? 'var(--rd)' : undefined }}>{stmtBal != null ? fmt(stmtBal) : '—'}</b></span>
+          <span>·</span>
+          <span>Reconciled <b style={{ color: moniqrBal != null && moniqrBal < 0 ? 'var(--rd)' : 'var(--gn)' }}>{moniqrBal != null ? fmt(moniqrBal) : '—'}</b></span>
         </div>
       )}
 
-      {/* ── Recon bar ── */}
-      <div className="recon-bar">
-        <div className="recon-stat">
-          <div className="recon-label">Total</div>
-          <div className="recon-val">{recon.total}</div>
-        </div>
-        <div className="recon-stat">
-          <div className="recon-label">Categorised</div>
-          <div className="recon-val" style={{ color: 'var(--gn)' }}>{recon.matched}</div>
-        </div>
-        <div className="recon-stat">
-          <div className="recon-label">Unmatched</div>
-          <div className="recon-val" style={{ color: recon.unmatched > 0 ? 'var(--rd)' : 'var(--stone)' }}>{recon.unmatched}</div>
-        </div>
-        <div className="recon-stat">
-          <div className="recon-progress">
-            <div style={{ height: 6, borderRadius: 3, background: recon.pct === 100 ? 'var(--gn)' : 'var(--a)', width: `${recon.pct}%`, transition: 'width 0.3s' }} />
+      {/* ── Status tabs + account chips ── */}
+      <div className="tx-bar-row">
+        <div className="tx-bar-left">
+          <div className="tx-seg">
+            {tabs.map(([val, label, count]) => (
+              <button key={val} className={allocTab === val ? 'on' : ''} onClick={() => { setAllocTab(val); clearSel(); }}>
+                {label}<span className="tx-count">{count}</span>
+              </button>
+            ))}
           </div>
-          <div className="recon-val">{recon.pct}%</div>
-        </div>
-        <div className="recon-sep" />
-        <div className="recon-stat">
-          <div className="recon-label">Credits</div>
-          <div className="recon-val vp">+{fmt(recon.totalIn)}</div>
-        </div>
-        <div className="recon-stat">
-          <div className="recon-label">Debits</div>
-          <div className="recon-val vn">-{fmt(Math.abs(recon.totalOut))}</div>
-        </div>
-      </div>
-
-      {/* ── Alloc tabs + compact toggle (Reconcile only) ── */}
-      <div style={{ borderBottom: '0.5px solid var(--bd)', display: 'flex', alignItems: 'center' }}>
-        <div className="alloc-tabs" style={{ borderBottom: 'none', flex: 1 }}>
-          {[
-            ['uncategorised', 'Reconcile',           ua,             true],
-            ['categorised',   'Bank Statements',      null,           false],
-            ['all',           'Account Transactions', totalTxnCount, false],
-          ].map(([val, label, count, isRed]) => (
-            <button key={val} onClick={() => { setAllocTab(val); clearSel(); }}
-              className={`alloc-tab${allocTab === val ? ' alloc-tab--active' : ''}`}>
-              {label}
-              {count != null && count > 0 && (
-                <span className={`alloc-tab-badge${isRed ? ' alloc-tab-badge--red' : ''}`}>{count}</span>
-              )}
-            </button>
-          ))}
-        </div>
-
-        {/* Compact toggle — only visible on Reconcile tab */}
-        {allocTab === 'uncategorised' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 12px', flexShrink: 0 }}>
-            <span style={{ fontSize: 11, color: 'var(--stone)', whiteSpace: 'nowrap' }}>Compact</span>
-            <button
-              onClick={() => setCompactView(v => !v)}
-              title={compactView ? 'Switch to Xero-style view' : 'Switch to compact view'}
-              style={{
-                width: 34, height: 18, borderRadius: 9, border: 'none', cursor: 'pointer',
-                background: compactView ? 'var(--a)' : 'var(--sand3)',
-                position: 'relative', transition: 'background 0.2s', flexShrink: 0,
-              }}
-            >
-              <span style={{
-                width: 14, height: 14, borderRadius: '50%', background: '#fff',
-                position: 'absolute', top: 2, transition: 'left 0.2s',
-                left: compactView ? 18 : 2,
-                boxShadow: '0 1px 3px rgba(0,0,0,0.25)',
-              }} />
-            </button>
+          <div className="tx-accts">
+            <button className={`tx-acct${accountTab === null ? ' on' : ''}`} onClick={() => switchAccount(null)}>All accounts</button>
+            {unlinkedCount > 0 && (
+              <button className={`tx-acct warn${accountTab === 'unlinked' ? ' on' : ''}`} onClick={() => switchAccount('unlinked')} title="Transactions not linked to a bank account">
+                <span className="tx-dot" style={{ background: 'var(--rd)' }} />Unlinked<span className="tx-count" style={{ fontSize: 11 }}>{unlinkedCount}</span>
+              </button>
+            )}
+            {(accounts || []).map(a => (
+              <button key={a.id} className={`tx-acct${accountTab === a.id ? ' on' : ''}`} onClick={() => switchAccount(a.id)} title={a.name}>
+                <span className="tx-dot" style={{ background: a.colour || '#888' }} />{a.name}
+              </button>
+            ))}
           </div>
+        </div>
+        {selected.size === 0 && sugIds.length > 0 && (
+          <button className="tx-accept-all" onClick={() => acceptSuggestions(sugIds)}>
+            Accept {sugIds.length} suggestion{sugIds.length === 1 ? '' : 's'}
+          </button>
         )}
       </div>
 
-      {/* ── Search / filter bar ── */}
-      <div className="txn-filters">
-        <input placeholder="Search…" value={search} onChange={e => setSearch(e.target.value)} />
-        <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
-          <option value="">All types</option>
-          <option value="in">Credits</option>
-          <option value="out">Debits</option>
-        </select>
-        <select value={payeeFilter} onChange={e => setPayeeFilter(e.target.value)}>
-          <option value="">All payees</option>
-          {(payees || []).map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
-        </select>
-
-        {/* Filter button — opens date filter panel */}
-        <div style={{ position: 'relative' }} ref={filterRef}>
-          <button
-            className={`btn btn-sm${hasDateFilter ? ' btn-a' : ''}`}
-            onClick={() => setShowFilter(v => !v)}
-            style={{ display: 'flex', alignItems: 'center', gap: 4 }}
-          >
-            <svg viewBox="0 0 12 12" fill="none" style={{ width: 11, height: 11 }}>
-              <path d="M1 2h10M3 6h6M5 10h2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
-            </svg>
-            Filter
-            {hasDateFilter && <span style={{ fontSize: 9, background: 'rgba(255,255,255,0.3)', borderRadius: 99, padding: '1px 4px' }}>date</span>}
-          </button>
-          {showFilter && (
-            <div style={{
-              position: 'absolute', top: '100%', left: 0, marginTop: 4, zIndex: 200,
-              background: 'var(--bg-card)', border: '0.5px solid var(--bd2)',
-              borderRadius: 'var(--rl)', padding: 12, minWidth: 260,
-              boxShadow: '0 6px 20px rgba(0,0,0,0.14)',
-            }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--stone)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>Date range</div>
-              {/* FY quick-select buttons — dynamic based on fy_cutoff preference */}
-              <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-                {getFYButtons().map(fy => {
-                  const isActive = localDateFrom === fy.from && localDateTo === fy.to;
-                  return (
-                    <button key={fy.label}
-                      className={isActive ? 'btn btn-a btn-sm' : 'btn btn-sm'}
-                      onClick={() => { setLocalDateFrom(fy.from); setLocalDateTo(fy.to); }}
-                      style={{ flex: 1, fontSize: 11 }}>
-                      {fy.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div>
-                  <div style={{ fontSize: 10, color: 'var(--stone)', marginBottom: 3 }}>From</div>
-                  <input type="date" value={localDateFrom} onChange={e => setLocalDateFrom(e.target.value)}
-                    style={{ width: '100%', padding: '5px 8px', fontSize: 12, border: '0.5px solid var(--bd2)', borderRadius: 'var(--rr)' }} />
-                </div>
-                <div>
-                  <div style={{ fontSize: 10, color: 'var(--stone)', marginBottom: 3 }}>To</div>
-                  <input type="date" value={localDateTo} onChange={e => setLocalDateTo(e.target.value)}
-                    style={{ width: '100%', padding: '5px 8px', fontSize: 12, border: '0.5px solid var(--bd2)', borderRadius: 'var(--rr)' }} />
-                </div>
-              </div>
-              {hasDateFilter && (
-                <button className="btn btn-sm" onClick={() => { setLocalDateFrom(''); setLocalDateTo(''); }}
-                  style={{ marginTop: 8, width: '100%', textAlign: 'center', color: 'var(--rd)' }}>
-                  Clear date filter
-                </button>
-              )}
-              <div style={{ marginTop: 8, fontSize: 10.5, color: 'var(--stone)', fontStyle: 'italic' }}>
-                Leave empty to show all transactions
-              </div>
+      {/* ── Filter row / selection bar ── */}
+      <div className="tx-filters">
+        {selected.size === 0 ? (
+          <>
+            <div className="tx-search">
+              <span className="tx-search-ico" />
+              <input placeholder="Search description, payee, amount" value={search} onChange={e => setSearch(e.target.value)} />
             </div>
-          )}
-        </div>
+            <select className="tx-select" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
+              <option value="">All types</option>
+              <option value="in">Money in</option>
+              <option value="out">Money out</option>
+            </select>
+            <select className="tx-select" value={payeeFilter} onChange={e => setPayeeFilter(e.target.value)} style={{ minWidth: 150 }}>
+              <option value="">All payees</option>
+              <option value="__none">No payee</option>
+              {[...(payees || [])].sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
+            </select>
 
-        {selected.size > 0 ? (
-          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 12, color: 'var(--stone)' }}>{selected.size} selected</span>
-            <div style={{ position: 'relative' }}>
-              <button ref={bulkBtnRef} className="btn btn-a btn-sm" onClick={() => setBulkCatDD(v => !v)}>Categorise {selected.size} ▾</button>
-              {accountTab === 'unlinked' && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 8 }}>
-                  <select value={bulkBankId} onChange={e => setBulkBankId(e.target.value)} style={{ fontSize: 12, padding: '4px 8px', border: '0.5px solid var(--bd2)', borderRadius: 'var(--rr)', maxWidth: 160 }}>
-                    <option value="">Assign to account…</option>
-                    {(accounts || []).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-                  </select>
-                  <button className="btn btn-a btn-sm" onClick={() => bulkAssignBank(bulkBankId)} disabled={!bulkBankId}>Move {selected.size}</button>
+            {/* Date range popover */}
+            <div style={{ position: 'relative' }} ref={filterRef}>
+              <button className={`tx-date-btn${hasDateFilter ? ' on' : ''}`} onClick={() => setShowFilter(v => !v)}>
+                <svg viewBox="0 0 12 12" fill="none" style={{ width: 11, height: 11, color: 'var(--stone)' }}>
+                  <path d="M1 2h10M3 6h6M5 10h2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
+                </svg>
+                {dateLabel}
+              </button>
+              {showFilter && (
+                <div className="tx-pop">
+                  <div className="tx-pop-lbl">Date range</div>
+                  {/* FY quick-select buttons — dynamic based on fy_cutoff preference */}
+                  <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                    {fyButtons.map(fy => {
+                      const isActive = localDateFrom === fy.from && localDateTo === fy.to;
+                      return (
+                        <button key={fy.label}
+                          className={isActive ? 'btn btn-a btn-sm' : 'btn btn-sm'}
+                          onClick={() => { setLocalDateFrom(fy.from); setLocalDateTo(fy.to); }}
+                          style={{ flex: 1, fontSize: 11 }}>
+                          {fy.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    <div>
+                      <div style={{ fontSize: 10, color: 'var(--stone)', marginBottom: 3 }}>From</div>
+                      <input type="date" value={localDateFrom} onChange={e => setLocalDateFrom(e.target.value)}
+                        style={{ width: '100%', padding: '5px 8px', fontSize: 12, border: '0.5px solid var(--bd2)', borderRadius: 'var(--rr)' }} />
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 10, color: 'var(--stone)', marginBottom: 3 }}>To</div>
+                      <input type="date" value={localDateTo} onChange={e => setLocalDateTo(e.target.value)}
+                        style={{ width: '100%', padding: '5px 8px', fontSize: 12, border: '0.5px solid var(--bd2)', borderRadius: 'var(--rr)' }} />
+                    </div>
+                  </div>
+                  {hasDateFilter && (
+                    <button className="btn btn-sm" onClick={() => { setLocalDateFrom(''); setLocalDateTo(''); }}
+                      style={{ marginTop: 8, width: '100%', textAlign: 'center', color: 'var(--rd)' }}>
+                      Clear date filter
+                    </button>
+                  )}
+                  <div style={{ marginTop: 8, fontSize: 10.5, color: 'var(--stone)' }}>
+                    Leave empty to show all transactions
+                  </div>
                 </div>
               )}
+            </div>
+
+            {hasFilters && <button className="tx-link" onClick={clearFilters}>Clear filters</button>}
+            <span className="tx-shown">{ft.length} shown</span>
+          </>
+        ) : (
+          <div className="tx-selbar">
+            <span className="tx-selbar-count">{selected.size} selected</span>
+            <span style={{ flex: 1 }} />
+            {accountTab === 'unlinked' && (
+              <>
+                <select className="tx-select" value={bulkBankId} onChange={e => setBulkBankId(e.target.value)} style={{ height: 24, fontSize: 12.5, maxWidth: 180 }}>
+                  <option value="">Assign to account…</option>
+                  {(accounts || []).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+                <button className="tx-btn tx-btn--sm" onClick={() => bulkAssignBank(bulkBankId)} disabled={!bulkBankId}>Move {selected.size}</button>
+              </>
+            )}
+            {selSugIds.length > 0 && (
+              <button className="tx-btn tx-btn--sm tx-btn--primary" onClick={() => acceptSuggestions(selSugIds)}>
+                Accept {selSugIds.length} suggestion{selSugIds.length === 1 ? '' : 's'}
+              </button>
+            )}
+            <div style={{ position: 'relative' }}>
+              <button ref={bulkBtnRef} className={`tx-btn tx-btn--sm${selSugIds.length ? '' : ' tx-btn--primary'}`} onClick={() => setBulkCatDD(v => !v)}>Categorise {selected.size} ▾</button>
               {bulkCatDD&&(()=>{
                 const br = bulkBtnRef.current?.getBoundingClientRect();
                 return (
@@ -401,12 +328,7 @@ export function TransactionFilters({
                 );
               })()}
             </div>
-            <button className="btn btn-sm" onClick={clearSel}>Clear</button>
-          </div>
-        ) : (
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-            <button className="btn btn-sm" style={{ fontSize: 11, color: 'var(--stone)' }} onClick={selectAll} title="Ctrl+A">Select all</button>
-            <button className="btn btn-a btn-sm" onClick={() => setShowAdd(true)}>+ Add</button>
+            <button className="tx-btn tx-btn--sm" onClick={clearSel}>Clear</button>
           </div>
         )}
       </div>

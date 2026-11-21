@@ -6,15 +6,12 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { signIn, signUp } from '../services/authService';
+import { applyTheme } from '../utils/theme';
 
 function getTheme() {
   return localStorage.getItem('pref_dark_mode') === 'true' ? 'dark' : 'light';
 }
 
-function applyTheme(dark) {
-  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-  localStorage.setItem('pref_dark_mode', dark ? 'true' : 'false');
-}
 
 export function AuthScreen() {
   const [mode,     setMode]     = useState('signin');
@@ -99,12 +96,12 @@ export function AuthScreen() {
           </button>
 
           <h1 style={{ fontSize: 28, fontWeight: 700, margin: '0 0 4px', letterSpacing: '-0.02em', color: 'var(--ink)' }}>
-            Moniq<span style={{ color: dark ? '#7C3AED' : '#D97706' }}>r</span>
+            Moniq<span style={{ color: 'var(--a)' }}>r</span>
           </h1>
           <p style={{ fontSize: 12, color: 'var(--stone)', letterSpacing: '0.12em', textTransform: 'uppercase', margin: '0 0 2px' }}>
             Smart bookkeeping.
           </p>
-          <p style={{ fontSize: 12, color: dark ? '#06B6D4' : '#D97706', letterSpacing: '0.12em', textTransform: 'uppercase', margin: 0, fontWeight: 500 }}>
+          <p style={{ fontSize: 12, color: 'var(--a2)', letterSpacing: '0.12em', textTransform: 'uppercase', margin: 0, fontWeight: 500 }}>
             Clear insights.
           </p>
 
@@ -126,7 +123,7 @@ export function AuthScreen() {
                   cursor: 'pointer', fontSize: 13, fontFamily: 'var(--font-sans)',
                   color: mode === m ? 'var(--ink)' : 'var(--stone)',
                   fontWeight: mode === m ? 600 : 400,
-                  borderBottom: mode === m ? `2px solid ${dark ? '#7C3AED' : '#D97706'}` : '2px solid transparent',
+                  borderBottom: mode === m ? '2px solid var(--a)' : '2px solid transparent',
                   marginBottom: -1, transition: 'all 0.15s',
                 }}
               >

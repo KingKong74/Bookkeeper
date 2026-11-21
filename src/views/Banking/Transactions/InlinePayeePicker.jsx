@@ -59,14 +59,14 @@ export function InlinePayeePicker({ txnId, currentPayee, payees, setPayees, onSe
         )}
         <input
           value={open ? q : (currentPayee || '')}
-          placeholder="Payee…"
+          placeholder="Add payee"
           onFocus={() => { setOpen(true); setQ(currentPayee || ''); }}
           onChange={e => { setQ(e.target.value); setOpen(true); }}
           onKeyDown={handleKey}
           style={{
-            width:'100%', minWidth:0, padding:'2px 6px', fontSize:11.5,
+            width:'100%', minWidth:0, padding:'3px 6px', fontSize:13,
             border:'0.5px solid transparent', borderRadius:'var(--rr)',
-            background: 'var(--bg-card)',
+            background: 'transparent',
             color: currentPayee ? 'var(--ink)' : 'var(--stone)',
             fontFamily:'var(--font-sans)', cursor:'text', outline:'none',
           }}

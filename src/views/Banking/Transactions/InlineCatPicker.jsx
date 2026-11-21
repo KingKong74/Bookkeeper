@@ -1,6 +1,7 @@
 /**
  * views/Banking/Transactions/InlineCatPicker.jsx
- * Always-visible inline category picker with keyboard navigation and create-on-the-fly.
+ * Chip-style category picker (categorised / suggested / to-do) with a searchable,
+ * keyboard-navigable dropdown and create-on-the-fly.
  */
 import React, { useState, useEffect, useRef } from 'react';
 
@@ -11,7 +12,6 @@ export function InlineCatPicker({ txnId, currentCatId, cats, catMap, onSelect, o
   const [q,    setQ]    = useState('');
   const [open, setOpen] = useState(false);
   const [hi,   setHi]   = useState(0);
-  const inputRef        = useRef(null);
   const containerRef    = useRef(null);
 
   // Selectable = active accounts that are NOT parents-with-active-children
@@ -65,9 +65,7 @@ export function InlineCatPicker({ txnId, currentCatId, cats, catMap, onSelect, o
 
   const current    = currentCatId    ? catMap[currentCatId]    : null;
   const suggestion = suggestionCatId ? catMap[suggestionCatId] : null;
-  // What to display when closed: real cat > suggestion hint > empty
-  const displayCat = current || (suggestion && !open ? suggestion : null);
-  const isSuggestion = !current && !!suggestion && !open;
+  const isSuggestion = !current && !!suggestion;
 
   // Group for display — with parent headers and numeric code sort
   function buildSectionItems(items) {
@@ -98,58 +96,50 @@ export function InlineCatPicker({ txnId, currentCatId, cats, catMap, onSelect, o
 
   let globalIdx = 0;
 
+  const srcLabel = suggestionLabel === 'intel' ? 'AI' : 'Rule';
+  function openPicker(e) { e.stopPropagation(); setQ(''); setOpen(o => !o); }
+
+  // Flip the dropdown above the trigger when there isn't room below
+  const rect = open && containerRef.current ? containerRef.current.getBoundingClientRect() : null;
+  const flipUp = rect ? rect.bottom + 300 > window.innerHeight && rect.top > 300 : false;
+
   return (
-    <div ref={containerRef} style={{ position:'relative', minWidth:0, overflow:'hidden' }} onClick={e => e.stopPropagation()}>
-      {/* Always-visible input */}
-      <div style={{ display:'flex', alignItems:'center', gap:4 }}>
-        {(current || (suggestion && !open)) && (
-          <span style={{ width:7, height:7, borderRadius:'50%', background:(current||suggestion)?.col, flexShrink:0, display:'inline-block', opacity: isSuggestion ? 0.55 : 1 }} />
-        )}
-        <input
-          ref={inputRef}
-          value={open ? q : (current?.l || suggestion?.l || '')}
-          placeholder="Account…"
-          onFocus={() => { setOpen(true); setQ(''); }}
-          onChange={e => { setQ(e.target.value); setOpen(true); }}
-          onKeyDown={handleKey}
-          style={{
-            width:'100%', minWidth:0, padding:'2px 6px', fontSize:11.5,
-            border:'0.5px solid transparent', borderRadius:'var(--rr)',
-            background: 'var(--bg-card)',
-            color: current ? 'var(--ink)' : suggestion && !open ? suggestion.col : 'var(--stone)',
-            fontStyle: isSuggestion ? 'italic' : 'normal',
-            fontFamily:'var(--font-sans)', cursor:'text',
-            outline:'none',
-          }}
-          onMouseEnter={e => { if (!open) e.currentTarget.style.borderColor='var(--bd2)'; }}
-          onMouseLeave={e => { if (!open) e.currentTarget.style.borderColor='transparent'; }}
-        />
-        {current && (
-          <button
-            onClick={e => { e.stopPropagation(); onSelect(txnId, null); }}
-            title="Remove account"
-            className="inline-clear-btn"
-            style={{ background:'none', border:'none', cursor:'pointer', color:'var(--stone)', fontSize:12, padding:'0 2px', lineHeight:1, flexShrink:0, opacity:0 }}
-          >×</button>
-        )}
-        {isSuggestion && !open && (
-          <button
-            onClick={e => { e.stopPropagation(); onSelect(txnId, suggestionCatId); }}
-            title={`Apply ${suggestionLabel || 'suggestion'}: ${suggestion?.l}`}
-            style={{ background:'var(--gnb)', border:'0.5px solid rgba(59,109,17,0.35)', borderRadius:3, cursor:'pointer', color:'var(--gn)', fontSize:10, padding:'1px 5px', lineHeight:1.4, flexShrink:0, fontWeight:600 }}
-          >✓</button>
-        )}
-      </div>
+    <div ref={containerRef} className="tx-cat" style={{ position:'relative' }} onClick={e => e.stopPropagation()}>
+      {/* Trigger — chip reflects state: categorised / suggested / to do */}
+      {current ? (
+        <>
+          <button type="button" className="tx-chip" onClick={openPicker} title={current.code ? `${current.code} · ${current.l}` : current.l}>
+            <span className="tx-chip-sw" style={{ background: current.col }} />
+            <span className="tx-chip-lbl">{current.l}</span>
+          </button>
+          <button type="button" className="tx-x inline-clear-btn" title="Remove category"
+            onClick={e => { e.stopPropagation(); onSelect(txnId, null); }}>×</button>
+        </>
+      ) : isSuggestion ? (
+        <>
+          <button type="button" className="tx-chip tx-chip--sug" onClick={openPicker} title={`Suggested by ${suggestionLabel === 'intel' ? 'merchant intelligence' : 'auto-cat rule'}`}>
+            <span className="tx-chip-sw" style={{ background: suggestion.col }} />
+            <span className="tx-chip-lbl">{suggestion.l}</span>
+            <span className="tx-chip-src">{srcLabel}</span>
+          </button>
+          <button type="button" className="tx-accept" title={`Apply ${suggestion.l}`}
+            onClick={e => { e.stopPropagation(); onSelect(txnId, suggestionCatId); }}>Accept</button>
+        </>
+      ) : (
+        <button type="button" className="tx-chip tx-chip--todo" onClick={openPicker}>
+          Choose category<span style={{ fontSize:10 }}>▾</span>
+        </button>
+      )}
 
       {/* Dropdown */}
       {open && (
         <div style={{
           position:'fixed',
-          left: containerRef.current ? Math.min(containerRef.current.getBoundingClientRect().left, window.innerWidth - 230) : 0,
-          top:  containerRef.current ? containerRef.current.getBoundingClientRect().bottom + 2 : 0,
-          zIndex:700, background:'var(--bg-card)', border:'0.5px solid var(--bd2)',
-          borderRadius:'var(--rl)', minWidth:220, maxHeight:280, overflowY:'auto',
-          boxShadow:'0 6px 20px rgba(42,36,32,0.14)',
+          left: rect ? Math.min(rect.left, window.innerWidth - 290) : 0,
+          ...(flipUp ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect ? rect.bottom + 4 : 0 }),
+          zIndex:700, background:'var(--bg-card)', border:'1px solid var(--bd2)',
+          borderRadius:10, width:280, maxHeight:340, overflowY:'auto',
+          boxShadow:'0 16px 40px rgba(0,0,0,0.18)',
         }}>
           <div style={{ position:'sticky', top:0, background:'var(--bg-card)', borderBottom:'0.5px solid var(--bd)', zIndex:1 }}>
             <input autoFocus value={q} onChange={e => setQ(e.target.value)} onKeyDown={handleKey}
