@@ -442,3 +442,25 @@ For Netlify add a `public/_redirects` file:
 ```
 /*  /index.html  200
 ```
+
+### Redbark transaction feed
+
+Deploy the `redbark-webhook` Edge Function to the Supabase project used by Bookkeeper. Redbark authenticates each request with its own HMAC signature, so disable the Supabase JWT requirement for this function only.
+
+```sh
+supabase functions deploy redbark-webhook --project-ref YOUR_PROJECT_REF --no-verify-jwt
+```
+
+In **Supabase → Edge Functions → Secrets**, set these values:
+
+| Secret | Value |
+|---|---|
+| `REDBARK_WEBHOOK_SECRET` | The signing secret generated for this webhook in Redbark |
+| `REDBARK_ORG_ID` | The Bookkeeper organisation UUID |
+| `REDBARK_ACCOUNT_MAP` | JSON mapping Redbark account public IDs to existing Bookkeeper bank account UUIDs, for example `{"acct_example":"<bank_accounts.id>"}` |
+
+Use the organisation and active bank account IDs from `bank_accounts` in the Supabase dashboard. Redbark account public IDs are available from [List accounts](https://redbark.com/docs/api-reference/v2/accounts/list-accounts). That API request requires a read-scoped Redbark API key. The webhook receiver itself needs only the signing secret and the Supabase credentials supplied by the Edge Function runtime.
+
+In Redbark, name the destination **Bookkeeper** and use the final HTTPS URL `https://YOUR_PROJECT_REF.supabase.co/functions/v1/redbark-webhook`. Create a sync for the accounts present in the mapping and leave pending transactions disabled. For accounts with existing Bookkeeper imports, set the sync start date after the last imported statement date to avoid overlap.
+
+The receiver writes posted AUD transactions to the mapped bank account as unallocated transactions. Duplicate Redbark deliveries are ignored by source account and transaction ID. Existing CSV and Basiq imports have different identifiers. The receiver does not apply later corrections from the feed.
