@@ -151,7 +151,7 @@ describe('Transactions - opaque inputs', () => {
   const f = ['views/Banking/Transactions/index.jsx','views/Banking/Transactions/TransactionFilters.jsx','views/Banking/Transactions/TransactionRow.jsx','views/Banking/Transactions/InlineCatPicker.jsx','views/Banking/Transactions/InlinePayeePicker.jsx','views/Banking/Transactions/InlineDescEditor.jsx','views/Banking/Transactions/DeleteToast.jsx','views/Banking/Transactions/transactionHelpers.js'];
   it('cat input fully opaque',             () => expect(has(f,"background: 'var(--bg-card)'") || has(f,"background:'var(--bg-card)'")).toBe(true));
   it('accept suggestion button',          () => expect(has(f,'className="tx-accept"')).toBe(true));
-  it('routes Codex approval through the review handler', () => expect(has(f,'approveCodex(codex')).toBe(true));
+  it('routes Codex approval through the review handler', () => expect(has(f,'approveChunks(picks')).toBe(true));
 });
 
 describe('AutoCatRules', () => {

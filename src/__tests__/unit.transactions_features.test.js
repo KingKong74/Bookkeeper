@@ -481,10 +481,10 @@ describe('PayeeReport — show zero balance', () => {
     expect(src).toContain('setShowZeroPay');
   });
 
-  it('Show zero balance checkbox is rendered', async () => {
+  it('Payees without activity can be included', async () => {
     const fs = await import('fs');
     const src = ['../views/Reports/TrialBalance.jsx','../views/Reports/ProfitAndLoss.jsx','../views/Reports/BalanceSheet.jsx','../views/Reports/PayeeReport.jsx','../views/Reports/DrillPanel.jsx','../views/Reports/reportComponents.jsx','../views/Reports/reportHelpers.js'].map(p=>fs.readFileSync(new URL(p,import.meta.url),'utf-8')).join('\n');
-    expect(src).toContain('Zero bal') || expect(src).toContain('Show zero balance');
+    expect(src).toContain('Include payees without activity');
   });
 
   it('rows filter includes all payees when showZeroPay is true', () => {

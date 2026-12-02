@@ -50,29 +50,52 @@ export function useCodexReviews() {
       .catch(() => toast('Allocations saved. Refresh to update the journal view.'));
   }
 
-  async function approve(review, { refresh = true } = {}) {
-    const { data: journalId, error } = await supabase.rpc('approve_codex_allocation', {
-      review_id: review.id,
-      expected_category: review.suggested_cat_id,
-    });
-    if (error) throw error;
-    const txn = review.transactions;
-    const transaction = {
-      ...txn,
-      desc: txn.description,
-      amt: Number(txn.amount),
-      cat: review.suggested_cat_id,
-      category_id: review.suggested_cat_id,
-      journal_entry_id: journalId,
-    };
-    setTxns(previous => previous.some(item => item.id === transaction.id)
-      ? previous.map(item => item.id === transaction.id ? { ...item, ...transaction } : item)
-      : [...previous, transaction]);
-    setReviews(previous => previous.map(item => item.id === review.id
-      ? { ...item, suggested_cat_id: null, reason: null,
-          transactions: { ...item.transactions, category_id: review.suggested_cat_id } }
-      : item));
-    if (refresh) await refreshJournals();
+  async function approveChunks(picks, onProgress) {
+    const acceptedIds = new Set();
+    let failed = 0;
+    const chunkSize = 40;
+    for (let offset = 0; offset < picks.length; offset += chunkSize) {
+      const chunk = picks.slice(offset, offset + chunkSize);
+      const { data, error } = await supabase.rpc('approve_suggestion_chunk', {
+        target_org: org.id,
+        picks: chunk.map(pick => ({
+          transaction_id: pick.txnId,
+          category_id: pick.catId,
+          review_id: pick.reviewId ?? null,
+        })),
+      });
+      if (error) {
+        failed += chunk.length;
+      } else {
+        const ids = new Set(data?.accepted ?? []);
+        const categories = new Map(chunk.filter(pick => ids.has(pick.txnId)).map(pick => [pick.txnId, pick.catId]));
+        ids.forEach(id => acceptedIds.add(id));
+        if (ids.size) {
+          setTxns(previous => {
+            const known = new Set(previous.map(item => item.id));
+            const updated = previous.map(item => categories.has(item.id)
+              ? { ...item, cat: categories.get(item.id), category_id: categories.get(item.id), journal_entry_id: data.journalId }
+              : item);
+            for (const pick of chunk) {
+              if (known.has(pick.txnId) || !ids.has(pick.txnId) || !pick.transaction) continue;
+              updated.push({
+                ...pick.transaction, desc: pick.transaction.description, amt: Number(pick.transaction.amount),
+                cat: pick.catId, category_id: pick.catId, journal_entry_id: data.journalId,
+              });
+            }
+            return updated;
+          });
+          setReviews(previous => previous.map(item => categories.has(item.transaction_id)
+            ? { ...item, suggested_cat_id: null, reason: null,
+                transactions: { ...item.transactions, category_id: categories.get(item.transaction_id) } }
+            : item));
+        }
+      }
+      onProgress?.(offset + chunk.length, acceptedIds.size);
+    }
+    const accepted = acceptedIds.size;
+    if (accepted) await refreshJournals();
+    return { accepted, acceptedIds, failed, skipped: picks.length - accepted - failed };
   }
 
   async function dismiss(review) {
@@ -92,5 +115,5 @@ export function useCodexReviews() {
     return data;
   }
 
-  return { reviews, loadError, approve, dismiss, requestReview };
+  return { reviews, loadError, approveChunks, dismiss, requestReview };
 }

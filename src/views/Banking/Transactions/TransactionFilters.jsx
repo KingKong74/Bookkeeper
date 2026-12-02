@@ -33,9 +33,9 @@ export function TransactionFilters({
   bulkBankId, setBulkBankId,
   cats, catsByType,
   bulkAllocate, bulkAssignBank,
-  sugIds, selSugIds, acceptSuggestions, acceptingSuggestions,
+  sugIds, selSugIds, acceptSuggestions, approvalProgress,
   runCodexReview, canRunCodex, reviewStatus,
-  setShowAdd, onImport,
+  setShowAdd, onImport, onPayees,
   allTxns,
   showFilter, setShowFilter,
   localDateFrom, setLocalDateFrom,
@@ -139,12 +139,17 @@ export function TransactionFilters({
         </div>
         <div className="tx-head-actions">
           <button className="tx-btn" disabled={!canRunCodex} onClick={runCodexReview}>Run Codex review</button>
+          {onPayees && <button className="tx-btn" onClick={onPayees}>Payees</button>}
           {onImport && <button className="tx-btn" onClick={onImport}>Import statement</button>}
           <button className="tx-btn tx-btn--primary" onClick={() => setShowAdd(true)}>Add transaction</button>
         </div>
       </div>
 
-      {reviewStatus && <p role="status" style={{ marginBottom: 12, fontSize: 12 }}>{reviewStatus}</p>}
+      {approvalProgress ? (
+        <p role="status" style={{ marginBottom: 12, fontSize: 12 }}>
+          Approving suggestions · {approvalProgress.done} of {approvalProgress.total} processed
+        </p>
+      ) : reviewStatus && <p role="status" style={{ marginBottom: 12, fontSize: 12 }}>{reviewStatus}</p>}
 
       {/* ── Stat strip ── */}
       <div className="tx-stats">
@@ -205,7 +210,7 @@ export function TransactionFilters({
           </div>
         </div>
         {selected.size === 0 && sugIds.length > 0 && (
-          <button className="tx-accept-all" disabled={acceptingSuggestions} onClick={() => acceptSuggestions(sugIds)}>
+          <button className="tx-accept-all" disabled={Boolean(approvalProgress)} onClick={() => acceptSuggestions(sugIds)}>
             Accept {sugIds.length} suggestion{sugIds.length === 1 ? '' : 's'}
           </button>
         )}
@@ -297,7 +302,7 @@ export function TransactionFilters({
               </>
             )}
             {selSugIds.length > 0 && (
-              <button className="tx-btn tx-btn--sm tx-btn--primary" disabled={acceptingSuggestions} onClick={() => acceptSuggestions(selSugIds)}>
+              <button className="tx-btn tx-btn--sm tx-btn--primary" disabled={Boolean(approvalProgress)} onClick={() => acceptSuggestions(selSugIds)}>
                 Accept {selSugIds.length} suggestion{selSugIds.length === 1 ? '' : 's'}
               </button>
             )}

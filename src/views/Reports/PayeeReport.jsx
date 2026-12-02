@@ -19,7 +19,7 @@ export function PayeeReport() {
   const [editPayee,   setEditPayee]   = useState(null);
   const [editForm,    setEditForm]    = useState({ name: '', colour: '' });
   const [saving,      setSaving]      = useState(false);
-  const [showZeroPay, setShowZeroPay] = useLocalStorage('ledger.PayeeReport.showZeroPay', false);
+  const [showZeroPay, setShowZeroPay] = useLocalStorage('ledger.PayeeReport.showZeroPay', true);
   const [payeeSearch, setPayeeSearch] = useState('');
   const [sortCol,     setSortCol]     = useLocalStorage('ledger.PayeeReport.sortCol', 'total');
   const [sortDir,     setSortDir]     = useLocalStorage('ledger.PayeeReport.sortDir', 'desc');
@@ -102,7 +102,7 @@ export function PayeeReport() {
           <div className="ch-r" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <input placeholder="Search payees…" value={payeeSearch} onChange={e => setPayeeSearch(e.target.value)} style={{ fontSize: 12, padding: '4px 8px', border: '0.5px solid var(--bd2)', borderRadius: 'var(--rr)', width: 140 }} />
             <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--stone)', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-              <input type="checkbox" checked={showZeroPay} onChange={e => setShowZeroPay(e.target.checked)} />Zero bal
+              <input type="checkbox" checked={showZeroPay} onChange={e => setShowZeroPay(e.target.checked)} />Include payees without activity
             </label>
             <button className="btn btn-a btn-sm" onClick={() => { setEditForm({ name: '', colour: (PALETTE || [])[(payees || []).length % (PALETTE || ['#888']).length] || '#888' }); setEditPayee('new'); }}>+ Add payee</button>
           </div>

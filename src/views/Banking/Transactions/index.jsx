@@ -27,10 +27,11 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
   const { txns, setTxns, cats, setCats, catMap, rules, payees, setPayees,
           accounts, setJournals, toast, org, user, PALETTE, merchantHints, orgSettings } = useApp();
 
-  const { reviews, approve: approveCodex, dismiss: dismissCodex, requestReview } = useCodexReviews();
+  const { reviews, approveChunks, dismiss: dismissCodex, requestReview } = useCodexReviews();
   const [requestingReview, setRequestingReview] = useState(false);
   const [reviewStatus, setReviewStatus] = useState('');
-  const [acceptingSuggestions, setAcceptingSuggestions] = useState(false);
+  const [approvalProgress, setApprovalProgress] = useState(null);
+  const acceptingSuggestions = approvalProgress !== null;
   const codexByTransaction = useMemo(() => new Map(
     reviews.filter(review => !review.transactions.category_id && (review.suggested_cat_id || review.rule_note))
       .map(review => [review.transaction_id, review]),
@@ -288,30 +289,23 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
     const picks = ids.flatMap(id => {
       const t = byId.get(id);
       const catId = t && sugFor(t);
-      return catId ? [{ t, catId, codex: pendingCatMap[id]?.codexReview }] : [];
+      return catId ? [{ txnId: id, catId, reviewId: pendingCatMap[id]?.codexReview?.id }] : [];
     });
     if (!picks.length) return;
-    setAcceptingSuggestions(true);
-    let saved = 0;
+    setApprovalProgress({ done: 0, total: picks.length });
     try {
-      for (let i = 0; i < picks.length; i += 5) {
-        const results = await Promise.allSettled(picks.slice(i, i + 5).map(async ({ t, catId, codex }) => {
-          if (codex) return approveCodex(codex, { refresh: false });
-          const acct = accounts.find(a => a.id === t.account_id);
-          await updateTransaction(t.id, { category_id: catId });
-          setTxns(previous => previous.map(item => item.id === t.id ? { ...item, cat: catId, category_id: catId } : item));
-          logAudit({ orgId: org.id, userId: user?.id, transaction: t, action: 'category_changed',
-            changedFields: { category: { from: 'Unallocated', to: catMap[catId]?.l } } }).catch(() => {});
-          await postCategoryJournal(org.id, t, catMap[catId], acct);
-        }));
-        saved += results.filter(result => result.status === 'fulfilled').length;
-      }
+      const { accepted, failed, skipped } = await approveChunks(picks, done => {
+        setApprovalProgress({ done, total: picks.length });
+      });
       clearSel();
-      toast(saved === picks.length ? `Accepted ${saved} suggestion${saved === 1 ? '' : 's'}.`
-        : `${saved} of ${picks.length} suggestions completed. Refresh to check the rest.`);
-      await fetchJournals(org.id).then(setJournals).catch(() => toast('Allocations saved. Refresh to update reports.'));
+      const summary = [`Accepted ${accepted} suggestion${accepted === 1 ? '' : 's'}.`];
+      if (skipped) summary.push(`${skipped} already allocated or no longer available.`);
+      if (failed) summary.push(`${failed} failed and can be retried.`);
+      toast(summary.join(' '));
+    } catch (error) {
+      toast('Could not finish approving suggestions: ' + error.message);
     } finally {
-      setAcceptingSuggestions(false);
+      setApprovalProgress(null);
     }
   }
 
@@ -522,9 +516,9 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
           bulkBankId={bulkBankId} setBulkBankId={setBulkBankId}
           cats={cats} catsByType={catsByType}
           bulkAllocate={bulkAllocate} bulkAssignBank={bulkAssignBank}
-          sugIds={sugIds} selSugIds={selSugIds} acceptSuggestions={acceptSuggestions} acceptingSuggestions={acceptingSuggestions}
+          sugIds={sugIds} selSugIds={selSugIds} acceptSuggestions={acceptSuggestions} approvalProgress={approvalProgress}
           runCodexReview={runCodexReview} canRunCodex={codexCandidates.length > 0 && !requestingReview} reviewStatus={reviewStatus}
-          setShowAdd={setShowAdd} onImport={onNavigate ? () => onNavigate('import') : null}
+          setShowAdd={setShowAdd} onImport={onNavigate ? () => onNavigate('import') : null} onPayees={onNavigate ? () => onNavigate('payees') : null}
           allTxns={txns}
           showFilter={showFilter} setShowFilter={setShowFilter}
           localDateFrom={localDateFrom} setLocalDateFrom={setLocalDateFrom}
