@@ -4,6 +4,7 @@
  * Standard (two-column) and Detailed (Xero-style) views.
  */
 import React, { useState, useMemo } from 'react';
+import { useLocalStorage } from '../../hooks/useLocalStorage';
 import { useApp } from '../../context/AppContext';
 import { PeriodBar } from '../../components/ui/PeriodBar';
 import { fmt, fmtAcct, fmtReport, buildBSFromJournals, dateRangeLabel } from '../../utils/helpers';
@@ -15,11 +16,11 @@ import { includeUnpostedAllocations, getPriorDates } from './reportHelpers';
 export function BalanceSheet() {
   const { txns, catMap, dateFrom, dateTo, journals, accounts } = useApp();
   const allTxns = txns;
-  const [showZero, setShowZero] = useState(false);
+  const [showZero, setShowZero] = useLocalStorage('ledger.BalanceSheet.showZero', false);
   const [drill,    setDrill]    = useState(null);
   const [drillBS,  setDrillBS]  = useState(null);
-  const [compare,  setCompare]  = useState('none');
-  const [bsView,   setBsView]   = useState('standard');
+  const [compare,  setCompare]  = useLocalStorage('ledger.BalanceSheet.compare', 'none');
+  const [bsView,   setBsView]   = useLocalStorage('ledger.BalanceSheet.bsView', 'standard');
 
   const priorDates = getPriorDates(compare, dateFrom, dateTo);
   const accountMap = useMemo(() => Object.fromEntries((accounts || []).map(a => [a.id, a])), [accounts]);

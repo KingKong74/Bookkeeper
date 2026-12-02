@@ -6,6 +6,7 @@
  */
 
 import React, { useState, useEffect, useTransition, Suspense } from 'react';
+import { useLocalStorage } from './hooks/useLocalStorage';
 import { useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Toast } from './components/ui/index';
@@ -30,7 +31,7 @@ const VIEW_TITLES = {
   import:'Import statement', reconcile:'Reconciliation', journals:'Journals',
   coa:'Chart of accounts', categories:'Categories', rules:'Auto-cat rules',
   budgets:'Budgets', tax:'Tax tracker', trial:'Trial balance',
-  pl:'Profit & loss', balance:'Balance sheet', payees:'Payee report',
+  pl:'Profit & loss', balance:'Balance sheet', payees:'Payee report', auditlog:'Audit trail', settings:'Settings',
 };
 
 export default function App() {
@@ -45,7 +46,8 @@ export default function App() {
   // Apply saved theme immediately on mount
   useEffect(() => { applyTheme(); }, []);
 
-  const [view, setView] = useState('dashboard');
+  const [savedView, setView] = useLocalStorage('ledger.activeView', 'dashboard');
+  const view = Object.hasOwn(VIEW_TITLES, savedView) ? savedView : 'dashboard';
   // sandboxParsedFiles persists across navigation within session (sessionStorage).
   // Cleared on page reload. Allows user to leave import screen and come back.
   const [sandboxParsedFiles, _setSandboxParsedFiles] = useState(() => {

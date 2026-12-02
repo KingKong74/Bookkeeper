@@ -16,7 +16,7 @@ import { useApp } from '../../context/AppContext';
 import { currentFYStart, fyLabel, fyDateRange } from '../../utils/helpers';
 
 export function PeriodBar() {
-  const { dateFrom, setDateFrom, dateTo, setDateTo, fyMode, setFyMode } = useApp();
+  const { dateFrom, dateTo, fyMode, setReportPeriod } = useApp();
 
   const currentFY = currentFYStart();
   const fyOptions = [currentFY, currentFY - 1, currentFY - 2];
@@ -24,19 +24,15 @@ export function PeriodBar() {
   // ── When a FY button is clicked ──────────────────────────────────────────
   function handleFYClick(fyStart) {
     const { from, to } = fyDateRange(fyStart);
-    setDateFrom(from);
-    setDateTo(to);
-    setFyMode(fyStart);
+    setReportPeriod({ dateFrom: from, dateTo: to, fyMode: fyStart });
   }
 
   // ── When the user manually changes a date input ──────────────────────────
   function handleFromChange(e) {
-    setDateFrom(e.target.value);
-    setFyMode('custom');
+    setReportPeriod({ dateFrom: e.target.value, dateTo, fyMode: 'custom' });
   }
   function handleToChange(e) {
-    setDateTo(e.target.value);
-    setFyMode('custom');
+    setReportPeriod({ dateFrom, dateTo: e.target.value, fyMode: 'custom' });
   }
 
   return (

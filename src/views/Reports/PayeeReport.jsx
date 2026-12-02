@@ -4,6 +4,7 @@
  * Supports comparison, sorting, search, and inline payee editing.
  */
 import React, { useState, useMemo } from 'react';
+import { useLocalStorage } from '../../hooks/useLocalStorage';
 import { useApp } from '../../context/AppContext';
 import { PeriodBar } from '../../components/ui/PeriodBar';
 import { MetricCard, PayeeAvatar } from '../../components/ui/index';
@@ -14,14 +15,14 @@ import { getPriorDates, buildByPayee } from './reportHelpers';
 
 export function PayeeReport() {
   const { txns, setTxns, catMap, payees, setPayees, org, PALETTE, dateFrom, dateTo, toast } = useApp();
-  const [compare,     setCompare]     = useState('none');
+  const [compare,     setCompare]     = useLocalStorage('ledger.PayeeReport.compare', 'none');
   const [editPayee,   setEditPayee]   = useState(null);
   const [editForm,    setEditForm]    = useState({ name: '', colour: '' });
   const [saving,      setSaving]      = useState(false);
-  const [showZeroPay, setShowZeroPay] = useState(false);
+  const [showZeroPay, setShowZeroPay] = useLocalStorage('ledger.PayeeReport.showZeroPay', false);
   const [payeeSearch, setPayeeSearch] = useState('');
-  const [sortCol,     setSortCol]     = useState('total');
-  const [sortDir,     setSortDir]     = useState('desc');
+  const [sortCol,     setSortCol]     = useLocalStorage('ledger.PayeeReport.sortCol', 'total');
+  const [sortDir,     setSortDir]     = useLocalStorage('ledger.PayeeReport.sortDir', 'desc');
 
   const priorDates = getPriorDates(compare, dateFrom, dateTo);
   const payeeById  = useMemo(() => Object.fromEntries((payees || []).map(p => [p.id, p.name])), [payees]);

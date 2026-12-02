@@ -15,6 +15,7 @@
  */
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { useLocalStorage } from '../hooks/useLocalStorage';
 import { supabase } from '../lib/supabase';
 import { getMyOrgs } from '../services/authService';
 import { fetchTransactions as getTransactions } from '../services/transactionService';
@@ -99,9 +100,12 @@ export function AppProvider({ children }) {
 
   // ── Date range ─────────────────────────────────────────────
   const fyStart = currentFYStart();
-  const [dateFrom, setDateFrom] = useState(`${fyStart}-07-01`);
-  const [dateTo,   setDateTo]   = useState(`${fyStart + 1}-06-30`);
-  const [fyMode,   setFyMode]   = useState(fyStart);
+  const [reportPeriod, setReportPeriod] = useLocalStorage('ledger.reportPeriod', null);
+  const { dateFrom, dateTo, fyMode } = reportPeriod ?? {
+    dateFrom: `${fyStart}-07-01`,
+    dateTo: `${fyStart + 1}-06-30`,
+    fyMode: fyStart,
+  };
 
   // ── Loading / error ────────────────────────────────────────
   const [dataLoading, setDataLoading] = useState(false);
@@ -263,7 +267,7 @@ export function AppProvider({ children }) {
     taxRefData, setTaxRefData,
     // Date range
     dateFrom, dateTo, fyMode,
-    setDateFrom, setDateTo, setFyMode,
+    setReportPeriod,
     // UI
     toast, toastMsg,
     dataLoading, error,

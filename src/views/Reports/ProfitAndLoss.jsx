@@ -3,6 +3,7 @@
  * Profit & Loss report with comparison and sub-account grouping.
  */
 import React, { useState, useMemo } from 'react';
+import { useLocalStorage } from '../../hooks/useLocalStorage';
 import { useApp } from '../../context/AppContext';
 import { PeriodBar } from '../../components/ui/PeriodBar';
 import { MetricCard } from '../../components/ui/index';
@@ -14,8 +15,8 @@ import { includeUnpostedAllocations, getPriorDates, addPLParents, subCodeLabel }
 export function ProfitAndLoss() {
   const{txns,catMap,dateFrom,dateTo,journals,accounts}=useApp();
   const[drill,setDrill]=useState(null);
-  const[compare,setCompare]=useState('none');
-  const[mono,setMono]=useState(false);
+  const[compare,setCompare]=useLocalStorage('ledger.ProfitAndLoss.compare', 'none');
+  const[mono,setMono]=useLocalStorage('ledger.ProfitAndLoss.mono', false);
   const priorDates=getPriorDates(compare,dateFrom,dateTo);
   const accountMap=useMemo(()=>Object.fromEntries((accounts||[]).map(a=>[a.id,a])),[accounts]);
   const reportJournals = useMemo(() => includeUnpostedAllocations(journals, txns, catMap, accountMap), [journals, txns, catMap, accountMap]);

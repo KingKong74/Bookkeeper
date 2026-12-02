@@ -5,6 +5,7 @@
  * filter row, then the table. UI lives in TransactionFilters and TransactionRow.
  */
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useLocalStorage } from '../../../hooks/useLocalStorage';
 import { useApp } from '../../../context/AppContext';
 import { TransactionModal }    from '../TransactionModal';
 import { AddTransactionModal } from '../AddTransactionModal';
@@ -28,18 +29,23 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
           accounts, journals, setJournals, dateFrom, dateTo, toast, org, user, PALETTE,
           refreshData } = useApp();
 
-  const [accountTab,    setAccountTab]    = useState(defaultAccountTab);
-  const [allocTab,      setAllocTab]      = useState('uncategorised'); // default to Reconcile tab
+  const [savedAccountTab, setAccountTab] = useLocalStorage('ledger.transactions.accountTab', null);
+  const [allocTab,      setAllocTab]      = useLocalStorage('ledger.transactions.allocTab', 'uncategorised'); // default to Reconcile tab
   const [search,        setSearch]        = useState('');
-  const [typeFilter,    setTypeFilter]    = useState('');
-  const [payeeFilter,   setPayeeFilter]   = useState('');
+  const [typeFilter,    setTypeFilter]    = useLocalStorage('ledger.transactions.typeFilter', '');
+  const [payeeFilter,   setPayeeFilter]   = useLocalStorage('ledger.transactions.payeeFilter', '');
   const [selected,      setSelected]      = useState(new Set());
-  const [showFilter,    setShowFilter]    = useState(false);  // Filter panel open
-  // Local date range — only active when filter is open and user sets dates
-  const [localDateFrom, setLocalDateFrom] = useState('');
-  const [localDateTo,   setLocalDateTo]   = useState('');
-  const [sortCol,     setSortCol]     = useState('date');
-  const [sortDir,     setSortDir]     = useState('desc');
+  const [showFilter,    setShowFilter]    = useState(false);
+  // Local date range applies when both dates are set
+  const [localDateFrom, setLocalDateFrom] = useLocalStorage('ledger.transactions.localDateFrom', '');
+  const [localDateTo,   setLocalDateTo]   = useLocalStorage('ledger.transactions.localDateTo', '');
+  const [sortCol,     setSortCol]     = useLocalStorage('ledger.transactions.sortCol', 'date');
+  const [sortDir,     setSortDir]     = useLocalStorage('ledger.transactions.sortDir', 'desc');
+
+  const requestedAccountTab = defaultAccountTab ?? savedAccountTab;
+  const accountTab = requestedAccountTab === 'unlinked' || accounts?.some(account => account.id === requestedAccountTab)
+    ? requestedAccountTab
+    : null;
 
   function toggleSort(col) {
     if (sortCol === col) setSortDir(d => d === 'asc' ? 'desc' : 'asc');

@@ -3,6 +3,7 @@
  * Trial Balance — DR/CR by account, journal-based with txn fallback.
  */
 import React, { useState, useMemo } from 'react';
+import { useLocalStorage } from '../../hooks/useLocalStorage';
 import { useApp } from '../../context/AppContext';
 import { PeriodBar } from '../../components/ui/PeriodBar';
 import { BalanceAlert } from '../../components/ui/index';
@@ -14,7 +15,7 @@ import { includeUnpostedAllocations, getPriorDates, addSyntheticParents } from '
 export function TrialBalance() {
   const{txns,catMap,dateFrom,dateTo,journals,accounts}=useApp(); // accounts = bank accounts
   const[drill,setDrill]=useState(null);
-  const[compare,setCompare]=useState('none');
+  const[compare,setCompare]=useLocalStorage('ledger.TrialBalance.compare', 'none');
   const priorDates=getPriorDates(compare,dateFrom,dateTo);
   const accountMap=useMemo(()=>Object.fromEntries((accounts||[]).map(a=>[a.id,a])),[accounts]);
   const reportJournals = useMemo(() => includeUnpostedAllocations(journals, txns, catMap, accountMap), [journals, txns, catMap, accountMap]);
