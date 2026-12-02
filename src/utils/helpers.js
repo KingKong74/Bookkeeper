@@ -386,9 +386,10 @@ export function buildPLFromJournals(journals, dateFrom, dateTo, catMap, accountM
   const map = {};
 
   (journals || []).forEach(journal => {
-    if (!journal?.date || journal.date < dateFrom || journal.date > dateTo) return;
-
+    if (journal.status === 'void') return;
     (journal.journal_lines || journal.lines || []).forEach(line => {
+      const date = journal.source === 'auto_category' ? (line.txn_date ?? journal.date) : journal.date;
+      if (!date || date < dateFrom || date > dateTo) return;
       if (!line.category_id) return; // skip bank/suspense lines
       const cat = catMap[line.category_id];
       if (!cat) return;

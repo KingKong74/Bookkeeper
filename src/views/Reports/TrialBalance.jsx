@@ -9,7 +9,7 @@ import { BalanceAlert } from '../../components/ui/index';
 import { fmt, filterByDateRange, buildTBFromJournals, isTBBalanced, dateRangeLabel } from '../../utils/helpers';
 import { A4Paper, CompareBar, CompareHeader } from './reportComponents';
 import { DrillPanel } from './DrillPanel';
-import { getPriorDates, addSyntheticParents } from './reportHelpers';
+import { includeUnpostedAllocations, getPriorDates, addSyntheticParents } from './reportHelpers';
 
 export function TrialBalance() {
   const{txns,catMap,dateFrom,dateTo,journals,accounts}=useApp(); // accounts = bank accounts
@@ -17,9 +17,10 @@ export function TrialBalance() {
   const[compare,setCompare]=useState('none');
   const priorDates=getPriorDates(compare,dateFrom,dateTo);
   const accountMap=useMemo(()=>Object.fromEntries((accounts||[]).map(a=>[a.id,a])),[accounts]);
-  const hasJournals=(journals||[]).some(j=>(j.journal_lines||j.lines||[]).length>0);
-  const journalAccts=useMemo(()=>buildTBFromJournals(journals||[],dateFrom,dateTo,catMap,accountMap),[journals,dateFrom,dateTo,catMap,accountMap]);
-  const journalAcctsP=useMemo(()=>priorDates?buildTBFromJournals(journals||[],priorDates[0],priorDates[1],catMap,accountMap):[],[journals,priorDates,catMap,accountMap]);
+  const reportJournals = useMemo(() => includeUnpostedAllocations(journals, txns, catMap, accountMap), [journals, txns, catMap, accountMap]);
+  const hasJournals=reportJournals.some(j=>(j.journal_lines||j.lines||[]).length>0);
+  const journalAccts=useMemo(()=>buildTBFromJournals(reportJournals,dateFrom,dateTo,catMap,accountMap),[reportJournals,dateFrom,dateTo,catMap,accountMap]);
+  const journalAcctsP=useMemo(()=>priorDates?buildTBFromJournals(reportJournals,priorDates[0],priorDates[1],catMap,accountMap):[],[reportJournals,priorDates,catMap,accountMap]);
   function txnToTB(transactions){const map={};transactions.forEach(t=>{const cat=catMap[t.cat];if(!cat)return;const k=`cat:${cat.id}`;if(!map[k])map[k]={ac:cat.l,t:cat.t,col:cat.col,id:cat.id,dr:0,cr:0,label:cat.l};if((t.amt||0)>0)map[k].cr+=t.amt;else map[k].dr+=Math.abs(t.amt||0);});return Object.values(map).filter(a=>a.dr>0||a.cr>0);}
   const ft=useMemo(()=>filterByDateRange(txns,dateFrom,dateTo),[txns,dateFrom,dateTo]);
   const ftP=useMemo(()=>priorDates?filterByDateRange(txns,priorDates[0],priorDates[1]):[],[txns,priorDates]);

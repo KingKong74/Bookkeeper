@@ -3,6 +3,33 @@
  * Pure helper functions — no React, no side effects.
  */
 
+import { buildJournalLines } from '../../utils/helpers.js';
+
+// Some allocation paths save the category before a journal is posted.
+export function includeUnpostedAllocations(journals, transactions, catMap, accountMap) {
+  const postedIds = new Set();
+  const postedJournals = (journals || []).filter(journal => journal.status !== 'void');
+  for (const journal of journals || []) {
+    for (const line of journal.journal_lines || journal.lines || []) {
+      if (!line.category_id || line.is_reversal) continue;
+      const transactionId = line.transaction_id ?? journal.transaction_id;
+      if (transactionId) postedIds.add(transactionId);
+    }
+  }
+
+  const lines = [];
+  for (const txn of transactions || []) {
+    const category = catMap[txn.cat];
+    if (!category || txn.pending_import || !txn.date || postedIds.has(txn.id)) continue;
+    for (const line of buildJournalLines(txn, category, accountMap[txn.account_id])) {
+      lines.push({ ...line, transaction_id: txn.id, txn_date: txn.date });
+    }
+  }
+  return lines.length
+    ? [...postedJournals, { source: 'auto_category', journal_lines: lines }]
+    : postedJournals;
+}
+
 export function priorPeriod(from, to) {
   const f=new Date(from),t=new Date(to),days=Math.round((t-f)/86400000)+1;
   const pf=new Date(f);pf.setDate(pf.getDate()-days);const pt=new Date(f);pt.setDate(pt.getDate()-1);

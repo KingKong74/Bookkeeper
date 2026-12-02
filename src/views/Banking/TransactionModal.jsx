@@ -9,6 +9,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
+import { fetchJournals, postCategoryJournal } from '../../services/journalService';
 import { updateTransaction, getTransactionFiles, uploadTransactionFile, deleteTransactionFile, getFileUrl } from '../../lib/supabase';
 import { upsertPayee } from '../../services/categoryService';
 import { logAudit, getAuditTrail, describeChange, formatAuditDate } from '../../lib/audit';
@@ -234,7 +235,7 @@ function PayeeField({ value, onChange, payees, onAddPayee, PALETTE }) {
 
 // ── Transaction detail / edit modal ──────────────────────────────────────────
 export function TransactionModal({ txnId, onClose }) {
-  const { txns, setTxns, cats, catMap, payees, setPayees, accounts, org, user, toast, PALETTE } = useApp();
+  const { txns, setTxns, setJournals, cats, catMap, payees, setPayees, accounts, org, user, toast, PALETTE } = useApp();
   const acctList = accounts || [];
 
   // Build category options for SearchSelect (grouped by type)
@@ -370,6 +371,16 @@ export function TransactionModal({ txnId, onClose }) {
 
     try {
       await updateTransaction(txnId, updates);
+      if (form.cat !== (txn.cat || '') || (form.cat && (
+        form.date !== txn.date || Number(form.amt) !== txn.amt ||
+        (form.account_id || null) !== (txn.account_id || null)
+      ))) {
+        const cat = form.cat ? catMap[form.cat] : null;
+        const acct = (acctList || []).find(a => a.id === form.account_id);
+        await postCategoryJournal(org.id, { ...txn, date: updates.date, amt: updates.amount }, cat, acct);
+        setJournals(await fetchJournals(org.id));
+      }
+
       setTxns(prev => prev.map(t => t.id === txnId ? {
         ...t,
         date:        form.date,
@@ -387,17 +398,6 @@ export function TransactionModal({ txnId, onClose }) {
           orgId: org.id, userId: user?.id,
           transaction: txn, action: 'updated', changedFields,
         });
-      }
-
-
-      // Post double-entry journal if category changed
-      if (updates.category_id !== undefined) {
-        try {
-          const cat  = updates.category_id ? catMap[updates.category_id] : null;
-          const acct = form.account_id ? (acctList||[]).find(a=>a.id===form.account_id) : null;
-          const fullTxn = { ...txn, id: txnId, journal_entry_id: txn.journal_entry_id };
-          await postCategoryJournal(org.id, fullTxn, cat, acct);
-        } catch(e) { console.warn('Modal journal post failed:', e.message); }
       }
 
       toast('Transaction updated.');

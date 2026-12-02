@@ -3,7 +3,35 @@
  * Tests for opening balance, credit card balance, and running balance logic.
  */
 import { describe, it, expect } from 'vitest';
-import { buildBSFromJournals, buildTBFromJournals } from '../utils/helpers.js';
+import { buildBSFromJournals, buildPLFromJournals, buildTBFromJournals } from '../utils/helpers.js';
+
+import { includeUnpostedAllocations } from '../views/Reports/reportHelpers.js';
+
+it('includes saved allocations once and uses each transaction date in all three reports', () => {
+  const from = '2026-07-01';
+  const to = '2026-07-31';
+  const bank = { id: 'bank', name: 'Bank', type: 'checking' };
+  const accountMap = { bank };
+  const catMap = { expense: { id: 'expense', l: 'Expense', t: 'expense' } };
+  const posted = { id: 'posted', date: from, cat: 'expense', amt: -20, account_id: bank.id };
+  const unposted = { ...posted, id: 'unposted', amt: -30 };
+  const future = { ...unposted, id: 'future', date: '2026-08-01' };
+  const journals = [{
+    source: 'auto_category',
+    date: future.date,
+    journal_lines: [
+      { transaction_id: posted.id, txn_date: from, category_id: 'expense', debit: 20 },
+      { transaction_id: posted.id, txn_date: from, bank_account_id: bank.id, credit: 20 },
+    ],
+  }];
+  const reportJournals = includeUnpostedAllocations(journals, [posted, unposted, future], catMap, accountMap);
+
+  expect(buildPLFromJournals(reportJournals, from, to, catMap).totalExpense).toBe(50);
+  const trialBalance = buildTBFromJournals(reportJournals, from, to, catMap, accountMap);
+  expect(trialBalance.find(row => row.key === 'cat:expense')?.dr).toBe(50);
+  expect(trialBalance.find(row => row.key === 'bank:bank')?.cr).toBe(50);
+  expect(buildBSFromJournals(reportJournals, from, to, catMap, accountMap).totalAssets).toBe(-50);
+});
 
 // ── buildBSFromJournals with opening balances ───────────────────────────────
 describe('buildBSFromJournals — opening balance seeding', () => {

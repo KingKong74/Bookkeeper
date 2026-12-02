@@ -12,7 +12,7 @@ import { fmt, filterByDateRange, runAutoCatRules, estimateCategoryForMerchant } 
 import { extractMerchantName } from '../../../utils/merchant.js';
 import { updateTransaction, deleteTransaction, createRule, createCategory, createCategoryWithCode } from '../../../lib/supabase';
 import { upsertPayee } from '../../../services/categoryService';
-import { postCategoryJournal } from '../../../services/journalService';
+import { fetchJournals, postCategoryJournal } from '../../../services/journalService';
 import { logAudit } from '../../../lib/audit';
 import { getSessionPref, setSessionPref } from '../../../hooks/useSessionPref';
 import { TransactionFilters } from './TransactionFilters';
@@ -268,7 +268,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
       }));
       if (i + BATCH < picks.length) await new Promise(r => setTimeout(r, 80));
     }
-    import('../../../services/journalService').then(({ fetchJournals }) => fetchJournals(org.id).then(setJournals).catch(() => {}));
+    await fetchJournals(org.id).then(setJournals).catch(e => toast('Could not refresh reports: ' + e.message));
   }
 
   // ── Handlers ──────────────────────────────────────────────────────────────
@@ -309,12 +309,10 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
               // Update transaction with the journal entry id
               setTxns(p => (p || []).map(t => t.id === txnId ? { ...t, journal_entry_id: entry.id } : t));
               // Refresh journals so GL and Journals view update without reload
-              import('../../../services/journalService').then(({ fetchJournals }) => {
-                fetchJournals(org.id).then(jnls => setJournals(jnls)).catch(() => {});
-              });
+              return fetchJournals(org.id).then(setJournals);
             }
           })
-          .catch(e => console.warn('Journal post failed:', e.message));
+          .catch(e => toast('Could not update journal: ' + e.message));
       }, 400); // wait 400ms — if user changes category again, the timer resets
     }
     if (catId && allocTab === 'uncategorised') {
@@ -437,6 +435,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
           }));
           if (i + BATCH < txnsToPost.length) await new Promise(r => setTimeout(r, 80));
         }
+        await fetchJournals(org.id).then(setJournals).catch(e => toast('Could not refresh reports: ' + e.message));
       })();
     }
   }

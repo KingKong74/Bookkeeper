@@ -9,7 +9,7 @@ import { MetricCard } from '../../components/ui/index';
 import { fmt, fmtReport, fmtSigned, filterByDateRange, buildPLFromJournals, dateRangeLabel } from '../../utils/helpers';
 import { A4Paper, CompareBar, CompareHeader, StHead, StRow, StGroupTotal, StTotal, StGrand, MonoContext } from './reportComponents';
 import { DrillPanel } from './DrillPanel';
-import { getPriorDates, addPLParents, subCodeLabel } from './reportHelpers';
+import { includeUnpostedAllocations, getPriorDates, addPLParents, subCodeLabel } from './reportHelpers';
 
 export function ProfitAndLoss() {
   const{txns,catMap,dateFrom,dateTo,journals,accounts}=useApp();
@@ -18,9 +18,10 @@ export function ProfitAndLoss() {
   const[mono,setMono]=useState(false);
   const priorDates=getPriorDates(compare,dateFrom,dateTo);
   const accountMap=useMemo(()=>Object.fromEntries((accounts||[]).map(a=>[a.id,a])),[accounts]);
-  const hasJournals=(journals||[]).some(j=>(j.journal_lines||j.lines||[]).some(l=>l.category_id));
-  const rawPL=useMemo(()=>buildPLFromJournals(journals||[],dateFrom,dateTo,catMap,accountMap),[journals,dateFrom,dateTo,catMap,accountMap]);
-  const rawPLP=useMemo(()=>priorDates?buildPLFromJournals(journals||[],priorDates[0],priorDates[1],catMap,accountMap):null,[journals,priorDates,catMap,accountMap]);
+  const reportJournals = useMemo(() => includeUnpostedAllocations(journals, txns, catMap, accountMap), [journals, txns, catMap, accountMap]);
+  const hasJournals=reportJournals.some(j=>(j.journal_lines||j.lines||[]).some(l=>l.category_id));
+  const rawPL=useMemo(()=>buildPLFromJournals(reportJournals,dateFrom,dateTo,catMap,accountMap),[reportJournals,dateFrom,dateTo,catMap,accountMap]);
+  const rawPLP=useMemo(()=>priorDates?buildPLFromJournals(reportJournals,priorDates[0],priorDates[1],catMap,accountMap):null,[reportJournals,priorDates,catMap,accountMap]);
   const pl=rawPL?{...rawPL,incomeLines:addPLParents(rawPL.incomeLines,catMap),expenseLines:addPLParents(rawPL.expenseLines,catMap)}:rawPL;
   const plP=rawPLP?{...rawPLP,incomeLines:addPLParents(rawPLP.incomeLines,catMap),expenseLines:addPLParents(rawPLP.expenseLines,catMap)}:rawPLP;
   const ft=useMemo(()=>filterByDateRange(txns,dateFrom,dateTo),[txns,dateFrom,dateTo]);
