@@ -295,14 +295,14 @@ describe('AutoCatRules source audit — all conditions saved (migration 014)', (
 describe('Transactions.jsx — state declaration audit', () => {
   it('bulkPayeeId is declared as useState', async () => {
     const fs = await import('fs');
-    const src = ['../views/Banking/Transactions/index.jsx','../views/Banking/Transactions/TransactionFilters.jsx','../views/Banking/Transactions/TransactionRow.jsx','../views/Banking/Transactions/InlineCatPicker.jsx','../views/Banking/Transactions/InlinePayeePicker.jsx','../views/Banking/Transactions/InlineDescEditor.jsx','../views/Banking/Transactions/DeleteToast.jsx','../views/Banking/Transactions/MakeRulePrompt.jsx','../views/Banking/Transactions/transactionHelpers.js'].map(p=>fs.readFileSync(new URL(p,import.meta.url),'utf-8')).join('\n');
+    const src = ['../views/Banking/Transactions/index.jsx','../views/Banking/Transactions/TransactionFilters.jsx','../views/Banking/Transactions/TransactionRow.jsx','../views/Banking/Transactions/InlineCatPicker.jsx','../views/Banking/Transactions/InlinePayeePicker.jsx','../views/Banking/Transactions/InlineDescEditor.jsx','../views/Banking/Transactions/DeleteToast.jsx','../views/Banking/Transactions/transactionHelpers.js'].map(p=>fs.readFileSync(new URL(p,import.meta.url),'utf-8')).join('\n');
     expect(src).toContain('const [bulkPayeeId');
     expect(src).toContain('setBulkPayeeId');
   });
 
   it('bulkPayeeId declaration comes before its use in JSX', async () => {
     const fs = await import('fs');
-    const src = ['../views/Banking/Transactions/index.jsx','../views/Banking/Transactions/TransactionFilters.jsx','../views/Banking/Transactions/TransactionRow.jsx','../views/Banking/Transactions/InlineCatPicker.jsx','../views/Banking/Transactions/InlinePayeePicker.jsx','../views/Banking/Transactions/InlineDescEditor.jsx','../views/Banking/Transactions/DeleteToast.jsx','../views/Banking/Transactions/MakeRulePrompt.jsx','../views/Banking/Transactions/transactionHelpers.js'].map(p=>fs.readFileSync(new URL(p,import.meta.url),'utf-8')).join('\n');
+    const src = ['../views/Banking/Transactions/index.jsx','../views/Banking/Transactions/TransactionFilters.jsx','../views/Banking/Transactions/TransactionRow.jsx','../views/Banking/Transactions/InlineCatPicker.jsx','../views/Banking/Transactions/InlinePayeePicker.jsx','../views/Banking/Transactions/InlineDescEditor.jsx','../views/Banking/Transactions/DeleteToast.jsx','../views/Banking/Transactions/transactionHelpers.js'].map(p=>fs.readFileSync(new URL(p,import.meta.url),'utf-8')).join('\n');
     const declIdx = src.indexOf('const [bulkPayeeId');
     const useIdx  = src.indexOf('value={bulkPayeeId}');
     expect(declIdx).toBeGreaterThan(-1);
@@ -312,7 +312,7 @@ describe('Transactions.jsx — state declaration audit', () => {
 
   it('bulkPayeeId is declared before the JSX return statement', async () => {
     const fs = await import('fs');
-    const src = ['../views/Banking/Transactions/index.jsx','../views/Banking/Transactions/TransactionFilters.jsx','../views/Banking/Transactions/TransactionRow.jsx','../views/Banking/Transactions/InlineCatPicker.jsx','../views/Banking/Transactions/InlinePayeePicker.jsx','../views/Banking/Transactions/InlineDescEditor.jsx','../views/Banking/Transactions/DeleteToast.jsx','../views/Banking/Transactions/MakeRulePrompt.jsx','../views/Banking/Transactions/transactionHelpers.js'].map(p=>fs.readFileSync(new URL(p,import.meta.url),'utf-8')).join('\n');
+    const src = ['../views/Banking/Transactions/index.jsx','../views/Banking/Transactions/TransactionFilters.jsx','../views/Banking/Transactions/TransactionRow.jsx','../views/Banking/Transactions/InlineCatPicker.jsx','../views/Banking/Transactions/InlinePayeePicker.jsx','../views/Banking/Transactions/InlineDescEditor.jsx','../views/Banking/Transactions/DeleteToast.jsx','../views/Banking/Transactions/transactionHelpers.js'].map(p=>fs.readFileSync(new URL(p,import.meta.url),'utf-8')).join('\n');
     const txnStart  = src.indexOf('export function Transactions(');
     const declIdx   = src.indexOf('const [bulkPayeeId', txnStart);
     const returnIdx = src.indexOf('  return (', txnStart);

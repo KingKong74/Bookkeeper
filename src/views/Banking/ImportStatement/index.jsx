@@ -1,7 +1,7 @@
 /**
  * views/Banking/ImportStatement/index.jsx
  * Orchestrator — state, handlers, step routing.
- * UI is delegated to ImportUpload, ImportReviewTable, ImportRuleBuilderModal, CreateAccountModal.
+ * UI is delegated to ImportUpload, ImportReviewTable and CreateAccountModal.
  */
 import React, { useState, useMemo, useRef } from 'react';
 import { useApp } from '../../../context/AppContext';
@@ -15,12 +15,11 @@ import { fmt, analyseImportedTransactions, extractPayeeCandidate, findMerchantSu
 import { parseFile, fmtAmt } from './importHelpers';
 import { ImportUpload }           from './ImportUpload';
 import { ImportReviewTable }      from './ImportReviewTable';
-import { ImportRuleBuilderModal } from './ImportRuleBuilderModal';
 import { CreateAccountModal }     from './CreateAccountModal';
 
 export function ImportStatement({ onNavigate, initialParsedFiles = null, onClearInitial }) {
   const {
-    txns, catMap, cats, rules, setRules,
+    txns, catMap, cats, rules,
     payees, setPayees, setTxns,
     toast, org, accounts: _accts, setAccounts, PALETTE,
     merchantHints, orgSettings,
@@ -34,8 +33,6 @@ export function ImportStatement({ onNavigate, initialParsedFiles = null, onClear
   const [parsedFiles,        setParsedFiles]       = useState([]);
   const [excluded,           setExcluded]          = useState(new Set());
   const [newPayeesFound,     setNewPayeesFound]    = useState([]);
-  const [showRuleBuilder,    setShowRuleBuilder]   = useState(false);
-  const [ruleBuilderSeed,    setRuleBuilderSeed]   = useState([]);
   const [showCreateModal,    setShowCreateModal]   = useState(false);
   const fileRowRefs = useRef({});
 
@@ -74,8 +71,8 @@ export function ImportStatement({ onNavigate, initialParsedFiles = null, onClear
   }, [sortedParsedFiles]);
 
   // ── Auto-cat intelligence ───────────────────────────────────────────────
-  const { autoCatMap, smartOpportunities } = useMemo(() => {
-    if (!allTransactions.length) return { autoCatMap: {}, smartOpportunities: { suggestions: [], newPayees: [], ruleOpportunities: [] } };
+  const autoCatMap = useMemo(() => {
+    if (!allTransactions.length) return {};
     const adapted = allTransactions.map(t => ({ id: t._key, cat: null, desc: t.desc, amt: t.amt, date: t.date, payee: '' }));
     const analysis = analyseImportedTransactions(adapted, rules || [], {}, payees || [], cats || [], merchantHints || []);
     const map = {};
@@ -87,7 +84,7 @@ export function ImportStatement({ onNavigate, initialParsedFiles = null, onClear
         map[t._key] = { ...suggestion, sugPayee: extractPayeeCandidate(t.desc, payees || []) || suggestion.sugPayee };
       }
     }
-    return { autoCatMap: map, smartOpportunities: analysis };
+    return map;
   }, [allTransactions, rules, payees, cats, merchantHints, orgSettings]);
 
   const fileTransactions = useMemo(() => {
@@ -378,35 +375,6 @@ export function ImportStatement({ onNavigate, initialParsedFiles = null, onClear
         })}
       </div>
 
-      {/* Repeating pattern banner */}
-      {smartOpportunities.ruleOpportunities.length > 0 && (
-        <div style={{ marginBottom: 10, padding: '10px 14px', background: 'var(--al)', borderRadius: 'var(--rl)', border: '0.5px solid rgba(186,117,23,0.3)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 500, fontSize: 12.5, color: 'var(--a2)', marginBottom: 3 }}>
-              {smartOpportunities.ruleOpportunities.length} repeating pattern{smartOpportunities.ruleOpportunities.length !== 1 ? 's' : ''} detected
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-              {smartOpportunities.ruleOpportunities.slice(0, 5).map(op => (
-                <span key={op.keyword} style={{ padding: '1px 8px', background: 'rgba(186,117,23,0.15)', color: 'var(--a2)', borderRadius: 99, fontSize: 11, fontWeight: 500 }}>
-                  "{op.keyword}" ×{op.count}
-                </span>
-              ))}
-              {smartOpportunities.ruleOpportunities.length > 5 && <span style={{ fontSize: 11, color: 'var(--a2)' }}>+{smartOpportunities.ruleOpportunities.length - 5} more</span>}
-            </div>
-          </div>
-          <button className="btn btn-a btn-sm" onClick={() => {
-            setRuleBuilderSeed(smartOpportunities.ruleOpportunities.map(op => ({
-              id: `${op.keyword}:${op.exampleDesc}`, keyword: op.keyword,
-              catId: op.sugCatId || '', catLabel: op.sugCatLabel || '', catConfidence: op.catConfidence || 'low',
-              payee: op.suggestName || op.payee || extractPayeeCandidate(op.exampleDesc, payees || []),
-              amtExact: op.amtExact != null ? String(op.amtExact.toFixed(2)) : '',
-              amtMin: '', amtMax: '', direction: 'out', enabled: true, count: op.count, example: op.exampleDesc,
-            })));
-            setShowRuleBuilder(true);
-          }}>Review & add rules →</button>
-        </div>
-      )}
-
       {/* Main review card */}
       <div className="card">
         <div className="ch">
@@ -441,15 +409,6 @@ export function ImportStatement({ onNavigate, initialParsedFiles = null, onClear
           selectedSummary={selectedSummary}
         />
       </div>
-
-      {/* Rule builder modal */}
-      {showRuleBuilder && (
-        <ImportRuleBuilderModal
-          initialForms={ruleBuilderSeed}
-          cats={cats} rules={rules} org={org} setRules={setRules} toast={toast}
-          onClose={() => setShowRuleBuilder(false)}
-        />
-      )}
 
       {/* New payees banner */}
       {newPayeesFound.length > 0 && (

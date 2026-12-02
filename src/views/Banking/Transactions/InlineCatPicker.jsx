@@ -8,7 +8,8 @@ import React, { useState, useEffect, useRef } from 'react';
 const CAT_TYPE_ORDER  = ['income','expense','asset','liability','equity'];
 const CAT_TYPE_LABELS = { income:'Income', expense:'Expenses', asset:'Assets', liability:'Liabilities', equity:'Equity' };
 
-export function InlineCatPicker({ txnId, currentCatId, cats, catMap, onSelect, onCreateCat, suggestionCatId, suggestionLabel }) {
+export function InlineCatPicker({ txnId, currentCatId, cats, catMap, onSelect, onCreateCat, suggestionCatId, suggestionLabel, suggestionReason,
+  onAcceptSuggestion, onDismissSuggestion, acceptingSuggestion, onRuleFeedback }) {
   const [q,    setQ]    = useState('');
   const [open, setOpen] = useState(false);
   const [hi,   setHi]   = useState(0);
@@ -96,7 +97,7 @@ export function InlineCatPicker({ txnId, currentCatId, cats, catMap, onSelect, o
 
   let globalIdx = 0;
 
-  const srcLabel = suggestionLabel === 'intel' ? 'Merchant' : 'Rule';
+  const srcLabel = suggestionLabel === 'codex' ? 'Codex' : suggestionLabel === 'intel' ? 'Merchant' : 'Rule';
   function openPicker(e) { e.stopPropagation(); setQ(''); setOpen(o => !o); }
 
   // Flip the dropdown above the trigger when there isn't room below
@@ -117,18 +118,26 @@ export function InlineCatPicker({ txnId, currentCatId, cats, catMap, onSelect, o
         </>
       ) : isSuggestion ? (
         <>
-          <button type="button" className="tx-chip tx-chip--sug" onClick={openPicker} title={`Suggested by ${suggestionLabel === 'intel' ? 'merchant intelligence' : 'auto-cat rule'}`}>
+          <button type="button" className="tx-chip tx-chip--sug" onClick={openPicker} title={suggestionReason || `Suggested by ${srcLabel}`}>
             <span className="tx-chip-sw" style={{ background: suggestion.col }} />
             <span className="tx-chip-lbl">{suggestion.l}</span>
             <span className="tx-chip-src">{srcLabel}</span>
           </button>
-          <button type="button" className="tx-accept" title={`Apply ${suggestion.l}`}
-            onClick={e => { e.stopPropagation(); onSelect(txnId, suggestionCatId); }}>Accept</button>
+          {onDismissSuggestion && <button type="button" className="tx-x" title="Dismiss Codex suggestion"
+            aria-label="Dismiss Codex suggestion" disabled={acceptingSuggestion} onClick={onDismissSuggestion}>×</button>}
+          <button type="button" className="tx-accept" title={`Apply ${suggestion.l}`} disabled={acceptingSuggestion}
+            onClick={() => onAcceptSuggestion ? onAcceptSuggestion() : onSelect(txnId, suggestionCatId)}>
+            {onAcceptSuggestion ? 'Approve' : 'Accept'}
+          </button>
         </>
       ) : (
-        <button type="button" className="tx-chip tx-chip--todo" onClick={openPicker}>
-          Choose category<span style={{ fontSize:10 }}>▾</span>
-        </button>
+        <>
+          <button type="button" className="tx-chip tx-chip--todo" onClick={openPicker}>
+            Choose category<span style={{ fontSize:10 }}>▾</span>
+          </button>
+          {onRuleFeedback && <button type="button" className="tx-btn tx-btn--sm" title={suggestionReason}
+            onClick={onRuleFeedback}>Rule feedback</button>}
+        </>
       )}
 
       {/* Dropdown */}

@@ -14,7 +14,8 @@ export function TransactionRow({
   t, cats, catMap, payees, setPayees, accounts, accountTab,
   pendingCatMap, justAllocated, selected,
   allocateCat, allocatePayee, saveDesc, handleCreateCat,
-  toggleSelect, requestDelete, setDetailId,
+  acceptSuggestion, dismissSuggestion, acceptingSuggestions,
+  toggleSelect, requestDelete, setDetailId, openRuleFeedback,
   org, PALETTE,
   runningBal,
   showBalance,
@@ -61,7 +62,12 @@ export function TransactionRow({
           onSelect={allocateCat}
           onCreateCat={handleCreateCat}
           suggestionCatId={suggestionCatId}
-          suggestionLabel={pending?.fromIntel ? 'intel' : 'rule'}
+          suggestionLabel={pending?.codexReview ? 'codex' : pending?.fromIntel ? 'intel' : 'rule'}
+          suggestionReason={pending?.reason}
+          onAcceptSuggestion={pending?.codexReview ? () => acceptSuggestion(t.id) : undefined}
+          onDismissSuggestion={pending?.codexReview ? () => dismissSuggestion(t.id) : undefined}
+          acceptingSuggestion={acceptingSuggestions}
+          onRuleFeedback={pending?.codexReview?.rule_note && !suggestionCatId ? openRuleFeedback : undefined}
         />
       </td>
       {accountTab === null && (

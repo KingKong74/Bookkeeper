@@ -129,6 +129,10 @@ function RuleBuilderModal({ initialForms, cats, setCats, rules, org, setRules, t
           keyword:     form.keyword.trim().toLowerCase(),
           category_id: form.catId || null,
           payee_name:  (form.payee || '').trim(),
+          amt_exact:   form.amtExact === '' ? null : Number(form.amtExact),
+          amt_min:     form.amtMin === '' ? null : Number(form.amtMin),
+          amt_max:     form.amtMax === '' ? null : Number(form.amtMax),
+          direction:   form.direction || null,
           sort_order:  (rules || []).length + idx,
         })
       )
@@ -145,10 +149,10 @@ function RuleBuilderModal({ initialForms, cats, setCats, rules, org, setRules, t
           keyword:   rule.keyword,
           catId:     rule.category_id || '',
           payee:     rule.payee_name  || '',
-          amtExact:  '',
-          amtMin:    '',
-          amtMax:    '',
-          direction: '',
+          amtExact:  rule.amt_exact ?? '',
+          amtMin:    rule.amt_min ?? '',
+          amtMax:    rule.amt_max ?? '',
+          direction: rule.direction ?? '',
         }]);
       }
     });

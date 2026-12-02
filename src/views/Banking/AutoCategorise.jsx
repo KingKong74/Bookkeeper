@@ -1,66 +1,27 @@
 /**
  * views/Banking/AutoCategorise.jsx
- * Three sections:
- *   1. Suggested rules  — repeating patterns in unallocated txns (create rules)
- *   2. Rule suggestions — pending approvals from existing auto-cat rules
- *   3. Merchant intel   — per-transaction category hints from merchant intelligence
+ * Review Codex proposals, rule matches, and merchant hints.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
+import { useCodexReviews } from '../../hooks/useCodexReviews';
 import { useApp } from '../../context/AppContext';
 import { CategoryPill } from '../../components/ui/index';
-import { runAutoCatRules, fmt, analyseImportedTransactions, findMerchantSuggestion } from '../../utils/helpers';
+import { runAutoCatRules, fmt, findMerchantSuggestion } from '../../utils/helpers';
 import { updateTransaction, upsertPayee, postCategoryJournal } from '../../lib/supabase';
 import { CodexAllocation } from './CodexAllocation';
-import { RuleBuilderModal } from '../../components/RuleBuilderModal.jsx';
 
 export function AutoCategorise({ onNavigate }) {
-  const { txns, setTxns, cats, catMap, rules, setRules, payees, setPayees,
+  const { txns, setTxns, cats, catMap, rules, payees, setPayees,
           accounts, org, merchantHints, orgSettings, toast, PALETTE } = useApp();
 
-  const [showRuleBuilder, setShowRuleBuilder] = useState(false);
-  const [ruleBuilderSeed, setRuleBuilderSeed]  = useState([]);
-
-  // ── 1. Suggested rules — repeating patterns in unallocated txns ─────────────
-  const ruleOpportunities = useMemo(() => {
-    const unalloc = (txns||[]).filter(t => !t.cat);
-    if (unalloc.length === 0) return [];
-    const adapted = unalloc.map(t => ({
-      id:    t.id,
-      desc:  t.desc || t.description || '',
-      amt:   t.amt  ?? t.amount ?? 0,
-      date:  t.date || '',
-      cat:   null,
-      payee: '',
-    }));
-    const analysis = analyseImportedTransactions(
-      adapted, rules||[], {}, payees||[], cats||[], merchantHints||[]
-    );
-    return analysis.ruleOpportunities || [];
-  }, [txns, rules, payees, cats, merchantHints]);
-
-  function openRuleBuilder() {
-    const seed = ruleOpportunities.map(op => ({
-      id:            `${op.keyword}:${op.exampleDesc}`,
-      keyword:       op.keyword,
-      catId:         op.sugCatId      || '',
-      catLabel:      op.sugCatLabel   || '',
-      catConfidence: op.catConfidence || 'low',
-      payee:         op.suggestName   || op.payee || '',
-      amtExact:      op.amtExact != null ? String(op.amtExact.toFixed(2)) : '',
-      amtMin:        '',
-      amtMax:        '',
-      direction:     'out',
-      enabled:       true,
-      count:         op.count,
-      example:       op.exampleDesc,
-    }));
-    setRuleBuilderSeed(seed);
-    setShowRuleBuilder(true);
-  }
+  const codex = useCodexReviews();
+  const codexIds = useMemo(() => new Set(codex.reviews
+    .filter(review => !review.transactions.category_id && (review.suggested_cat_id || review.rule_note))
+    .map(review => review.transaction_id)), [codex.reviews]);
 
   // ── 2. Rule-based suggestions ────────────────────────────────────────────────
-  const suggestions = useMemo(() => runAutoCatRules(txns, rules), [txns, rules]);
+  const suggestions = useMemo(() => runAutoCatRules(txns, rules).filter(s => !codexIds.has(s.txnId)), [txns, rules, codexIds]);
 
   // ── 3. Merchant intelligence suggestions ────────────────────────────────────
   const intelSuggestions = useMemo(() => {
@@ -69,12 +30,12 @@ export function AutoCategorise({ onNavigate }) {
     const ruleIds = new Set(suggestions.map(s => s.txnId));
     const result  = [];
     for (const t of unalloc) {
-      if (ruleIds.has(t.id)) continue;
+      if (ruleIds.has(t.id) || codexIds.has(t.id)) continue;
       const suggestion = findMerchantSuggestion(t, cats, merchantHints, orgSettings);
       if (suggestion) result.push(suggestion);
     }
     return result;
-  }, [txns, suggestions, cats, merchantHints, orgSettings]);
+  }, [txns, suggestions, cats, merchantHints, orgSettings, codexIds]);
 
   // ── Apply a single suggestion ────────────────────────────────────────────────
   async function approve(sug) {
@@ -174,53 +135,13 @@ export function AutoCategorise({ onNavigate }) {
         )}
       </div>
 
-      <CodexAllocation key={org?.id} onNavigate={onNavigate} />
+      <CodexAllocation key={org?.id} onNavigate={onNavigate} codex={codex} />
 
-      {/* ── Section 1: Suggested rules from patterns ── */}
-      {ruleOpportunities.length > 0 && (
-        <div className="card" style={{ marginBottom:14 }}>
-          <div className="ch" style={{ justifyContent:'space-between' }}>
-            <div>
-              <h3>{ruleOpportunities.length} repeating pattern{ruleOpportunities.length !== 1 ? 's' : ''} detected</h3>
-              <p>Create rules to auto-categorise these merchants in future imports</p>
-            </div>
-            <button className="btn btn-a btn-sm" onClick={openRuleBuilder}>
-              Review &amp; add rules →
-            </button>
-          </div>
-          <div style={{ padding:'0 14px 12px' }}>
-            {ruleOpportunities.slice(0, 8).map((op, i) => (
-              <div key={i} style={{ display:'flex', alignItems:'center', gap:10, padding:'5px 0', borderBottom:'0.5px solid var(--bd)', fontSize:12 }}>
-                <span style={{ flex:'0 0 160px', fontWeight:500 }}>{op.suggestName || op.keyword}</span>
-                <span style={{ color:'var(--stone)' }}>×{op.count}</span>
-                {op.sugCatId && (
-                  <span style={{ fontSize:10.5, padding:'1px 8px', borderRadius:99,
-                    background: op.catConfidence==='high' ? 'var(--gnb)' : 'var(--al)',
-                    color:      op.catConfidence==='high' ? 'var(--gn)' : 'var(--a2)',
-                    fontWeight:500 }}>
-                    → {op.sugCatLabel || op.sugCatId}
-                    {op.catConfidence==='high' ? ' (auto)' : ' (~auto)'}
-                  </span>
-                )}
-                <span style={{ marginLeft:'auto', fontSize:11, color:'var(--stone)', fontStyle:'italic', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', maxWidth:200 }}>
-                  e.g. {op.exampleDesc}
-                </span>
-              </div>
-            ))}
-            {ruleOpportunities.length > 8 && (
-              <div style={{ fontSize:11, color:'var(--stone)', padding:'6px 0' }}>
-                +{ruleOpportunities.length - 8} more patterns — click "Review &amp; add rules" to see all
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {totalPending === 0 && ruleOpportunities.length === 0 ? (
+      {totalPending === 0 ? (
         <div style={{ textAlign:'center', padding:'48px 20px', color:'var(--stone)' }}>
           <div style={{ fontSize:32, marginBottom:10 }}>✓</div>
           <p style={{ fontSize:13, fontWeight:500 }}>All caught up</p>
-          <p style={{ fontSize:12, marginTop:4 }}>No pending suggestions or patterns detected.</p>
+          <p style={{ fontSize:12, marginTop:4 }}>No rule or merchant suggestions.</p>
           <p style={{ fontSize:12, marginTop:4 }}>
             <span style={{ color:'var(--a)', cursor:'pointer' }} onClick={() => onNavigate('rules')}>Manage rules →</span>
           </p>
@@ -259,18 +180,7 @@ export function AutoCategorise({ onNavigate }) {
         </>
       )}
 
-      {/* Rule builder modal */}
-      {showRuleBuilder && (
-        <RuleBuilderModal
-          initialForms={ruleBuilderSeed}
-          cats={cats}
-          rules={rules}
-          org={org}
-          setRules={setRules}
-          toast={toast}
-          onClose={() => setShowRuleBuilder(false)}
-        />
-      )}
+
     </div>
   );
 }

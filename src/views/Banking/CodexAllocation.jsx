@@ -1,41 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { supabase, updateOrgSetting } from '../../lib/supabase';
-import { fetchJournals } from '../../services/journalService';
+import { updateOrgSetting } from '../../lib/supabase';
+import { RuleBuilderModal } from '../../components/RuleBuilderModal';
+import { extractMerchantName } from '../../utils/merchant';
 import { fmtAcct } from '../../utils/helpers';
 
 const today = () => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Australia/Brisbane', year: 'numeric', month: '2-digit', day: '2-digit',
 }).format(new Date());
 
-export function CodexAllocation({ onNavigate }) {
-  const { org, orgSettings, setOrgSettings, setTxns, setJournals, catMap, toast } = useApp();
+export function CodexAllocation({ onNavigate, codex }) {
+  const { org, orgSettings, setOrgSettings, cats, setCats, catMap, rules, setRules, toast } = useApp();
+  const { reviews, loadError, approve, dismiss } = codex;
   const config = orgSettings?.codexAllocation;
   const [draft, setDraft] = useState(() => ({ enabled: false, startOn: today(), instructions: '', ...config }));
-  const [reviews, setReviews] = useState([]);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState(null);
-  const [loadError, setLoadError] = useState(false);
-
-  useEffect(() => {
-    if (!org?.id) return;
-    let active = true;
-    async function load() {
-      const { data, error } = await supabase.from('pending_suggestions')
-        .select('id, transaction_id, suggested_cat_id, reason, rule_note, transactions!inner(id, description, amount, date, category_id, account_id)')
-        .eq('org_id', org.id)
-        .eq('source', 'codex')
-        .or('suggested_cat_id.not.is.null,rule_note.not.is.null')
-        .order('created_at', { ascending: false })
-        .limit(100);
-      if (!active) return;
-      setLoadError(Boolean(error));
-      if (!error) setReviews(data || []);
-    }
-    load();
-    const timer = setInterval(load, 30_000);
-    return () => { active = false; clearInterval(timer); };
-  }, [org?.id]);
+  const [ruleDraft, setRuleDraft] = useState(null);
 
   async function saveSettings(event) {
     event.preventDefault();
@@ -52,45 +33,36 @@ export function CodexAllocation({ onNavigate }) {
     }
   }
 
-  async function decide(review, approve) {
+  async function decide(review, accepting) {
     setBusyId(review.id);
     try {
-      if (approve) {
-        const category = catMap[review.suggested_cat_id];
-        if (!category) throw new Error('This category is no longer available.');
-        const { data: journalId, error } = await supabase.rpc('approve_codex_allocation', {
-          review_id: review.id,
-          expected_category: category.id,
-        });
-        if (error) throw error;
-        const transaction = {
-          ...review.transactions,
-          desc: review.transactions.description,
-          amt: Number(review.transactions.amount),
-          cat: category.id,
-          category_id: category.id,
-          journal_entry_id: journalId,
-        };
-        setTxns(previous => previous.some(item => item.id === transaction.id)
-          ? previous.map(item => item.id === transaction.id ? { ...item, ...transaction } : item)
-          : [...previous, transaction]);
-        setReviews(previous => previous.map(item => item.id === review.id
-          ? { ...item, suggested_cat_id: null, reason: null, transactions: { ...item.transactions, category_id: category.id } }
-          : item));
-        fetchJournals(org.id).then(setJournals).catch(() => toast('Allocation saved. Refresh to update the journal view.'));
-      } else {
-        const { error } = await supabase.from('pending_suggestions')
-          .update({ suggested_cat_id: null, reason: null, rule_note: null })
-          .eq('id', review.id).eq('org_id', org.id).eq('source', 'codex');
-        if (error) throw error;
-        setReviews(previous => previous.filter(item => item.id !== review.id));
-      }
-      toast(approve ? 'Allocation approved.' : 'Suggestion dismissed.');
+      if (accepting) await approve(review);
+      else await dismiss(review);
+      toast(accepting ? 'Allocation approved.' : 'Suggestion dismissed.');
     } catch (error) {
       toast('Codex review: ' + error.message);
     } finally {
       setBusyId(null);
     }
+  }
+
+  function draftRule(review) {
+    const txn = review.transactions;
+    const catId = review.suggested_cat_id || txn.category_id || '';
+    setRuleDraft([{
+      id: review.id,
+      keyword: extractMerchantName(txn.description) || '',
+      catId,
+      catLabel: catMap[catId]?.l ?? '',
+      payee: '',
+      amtExact: '',
+      amtMin: '',
+      amtMax: '',
+      direction: Number(txn.amount) < 0 ? 'out' : 'in',
+      enabled: true,
+      count: 1,
+      example: review.rule_note,
+    }]);
   }
 
   const visible = reviews.filter(review => (!review.transactions.category_id && review.suggested_cat_id) || review.rule_note);
@@ -128,8 +100,8 @@ export function CodexAllocation({ onNavigate }) {
       )}
       {visible.length > 0 && (
         <div style={{ padding: '0 14px 12px' }}>
-          <h3>Codex review queue</h3>
-          {visible.map(review => {
+          <h3>Codex review queue ({visible.length})</h3>
+          {visible.slice(0, 100).map(review => {
             const transaction = review.transactions;
             const category = catMap[review.suggested_cat_id];
             return (
@@ -142,6 +114,7 @@ export function CodexAllocation({ onNavigate }) {
                 </div>
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
                   {category && !transaction.category_id && <button className="btn btn-a btn-sm" disabled={busyId !== null} onClick={() => decide(review, true)}>Approve</button>}
+                  {review.rule_note && <button className="btn btn-sm" onClick={() => draftRule(review)}>Draft rule</button>}
                   <button className="btn btn-sm" disabled={busyId !== null} onClick={() => decide(review, false)}>Dismiss</button>
                 </div>
               </div>
@@ -149,6 +122,8 @@ export function CodexAllocation({ onNavigate }) {
           })}
         </div>
       )}
+      {ruleDraft && <RuleBuilderModal initialForms={ruleDraft} cats={cats} setCats={setCats} rules={rules}
+        org={org} setRules={setRules} toast={toast} onClose={() => setRuleDraft(null)} />}
     </section>
   );
 }

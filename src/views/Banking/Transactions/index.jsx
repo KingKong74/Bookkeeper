@@ -5,29 +5,36 @@
  * filter row, then the table. UI lives in TransactionFilters and TransactionRow.
  */
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useCodexReviews } from '../../../hooks/useCodexReviews';
 import { useLocalStorage } from '../../../hooks/useLocalStorage';
 import { useApp } from '../../../context/AppContext';
 import { TransactionModal }    from '../TransactionModal';
 import { AddTransactionModal } from '../AddTransactionModal';
 import { fmt, filterByDateRange, runAutoCatRules, findMerchantSuggestion } from '../../../utils/helpers';
 import { extractMerchantName } from '../../../utils/merchant.js';
-import { updateTransaction, deleteTransaction, createRule, createCategory, createCategoryWithCode } from '../../../lib/supabase';
+import { updateTransaction, deleteTransaction, createCategory, createCategoryWithCode } from '../../../lib/supabase';
 import { upsertPayee } from '../../../services/categoryService';
 import { fetchJournals, postCategoryJournal } from '../../../services/journalService';
 import { logAudit } from '../../../lib/audit';
-import { getSessionPref, setSessionPref } from '../../../hooks/useSessionPref';
 import { TransactionFilters } from './TransactionFilters';
 import { TransactionRow }     from './TransactionRow';
 import { DeleteToast }        from './DeleteToast';
-import { MakeRulePrompt }     from './MakeRulePrompt';
 import { SUPPRESS_KEY_PAYEE, SUPPRESS_KEY_CAT, recordSuppression, isSuppressed } from './transactionHelpers';
 
 const CAT_TYPE_ORDER = ['income', 'expense', 'asset', 'liability', 'equity'];
 
 export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNavigate }) {
-  const { txns, setTxns, cats, setCats, catMap, rules, setRules, payees, setPayees,
-          accounts, journals, setJournals, dateFrom, dateTo, toast, org, user, PALETTE,
-          refreshData, merchantHints, orgSettings } = useApp();
+  const { txns, setTxns, cats, setCats, catMap, rules, payees, setPayees,
+          accounts, setJournals, toast, org, user, PALETTE, merchantHints, orgSettings } = useApp();
+
+  const { reviews, approve: approveCodex, dismiss: dismissCodex, requestReview } = useCodexReviews();
+  const [requestingReview, setRequestingReview] = useState(false);
+  const [reviewStatus, setReviewStatus] = useState('');
+  const [acceptingSuggestions, setAcceptingSuggestions] = useState(false);
+  const codexByTransaction = useMemo(() => new Map(
+    reviews.filter(review => !review.transactions.category_id && (review.suggested_cat_id || review.rule_note))
+      .map(review => [review.transaction_id, review]),
+  ), [reviews]);
 
   const [savedAccountTab, setAccountTab] = useLocalStorage('ledger.transactions.accountTab', null);
   const [allocTab,      setAllocTab]      = useLocalStorage('ledger.transactions.allocTab', 'uncategorised'); // default to Reconcile tab
@@ -107,10 +114,8 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
   const [showAdd,     setShowAdd]     = useState(false);
   const [newCatDraft, setNewCatDraft] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
-  const [rulePrompt,    setRulePrompt]    = useState(null);
   const [justAllocated, setJustAllocated] = useState(new Set());
   const lastClickedIdx  = useRef(null);
-  const recentAllocRef  = useRef({});
   const journalTimers   = useRef({}); // debounce rapid re-categorisation
 
   useEffect(() => {
@@ -151,12 +156,17 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
     const map = {};
     runAutoCatRules(unalloc, rules || []).forEach(s => { map[s.txnId] = s; });
     for (const t of unalloc) {
+      const review = codexByTransaction.get(t.id);
+      if (review) {
+        map[t.id] = { sugCat: review.suggested_cat_id, codexReview: review, reason: review.reason || review.rule_note };
+        continue;
+      }
       if (map[t.id]?.sugCat) continue;
       const suggestion = findMerchantSuggestion(t, cats, merchantHints, orgSettings);
       if (suggestion) map[t.id] = suggestion;
     }
     return map;
-  }, [baseFt, rules, cats, merchantHints, orgSettings]);
+  }, [baseFt, rules, cats, merchantHints, orgSettings, codexByTransaction]);
 
   const recon = useMemo(() => {
     const total = baseFt.length, matched = baseFt.filter(t => !!t.cat).length;
@@ -252,26 +262,66 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
   const sugIds    = ft.filter(t => sugFor(t)).map(t => t.id);
   const selSugIds = sugIds.filter(id => selected.has(id));
 
-  // Accept many suggestions: optimistic UI, then sequential batches (avoid connection exhaustion)
-  async function acceptSuggestions(ids) {
-    const picks = ids.map(id => { const t = txns.find(x => x.id === id); return t ? { t, catId: sugFor(t) } : null; }).filter(p => p && p.catId);
-    if (!picks.length) return;
-    const byId = Object.fromEntries(picks.map(p => [p.t.id, p.catId]));
-    setTxns(p => (p || []).map(t => byId[t.id] ? { ...t, cat: byId[t.id], category_id: byId[t.id] } : t));
-    clearSel();
-    toast(`Accepted ${picks.length} suggestion${picks.length === 1 ? '' : 's'}.`);
-    const BATCH = 5;
-    for (let i = 0; i < picks.length; i += BATCH) {
-      await Promise.allSettled(picks.slice(i, i + BATCH).map(({ t, catId }) => {
-        const acct = t.account_id ? (accounts || []).find(a => a.id === t.account_id) : null;
-        logAudit({ orgId: org.id, userId: user?.id, transaction: t, action: 'category_changed', changedFields: { category: { from: 'Unallocated', to: catMap[catId]?.l } } }).catch(() => {});
-        return updateTransaction(t.id, { category_id: catId })
-          .then(() => postCategoryJournal(org.id, t, catMap[catId], acct))
-          .catch(e => console.warn('Accept suggestion failed:', e.message));
-      }));
-      if (i + BATCH < picks.length) await new Promise(r => setTimeout(r, 80));
+  const codexCandidates = ft.filter(t => !t.cat && !t.pending_import && (!selected.size || selected.has(t.id)));
+
+  async function runCodexReview() {
+    setRequestingReview(true);
+    try {
+      const ids = codexCandidates.map(t => t.id);
+      let count = 0;
+      for (let i = 0; i < ids.length; i += 1000) {
+        count += await requestReview(ids.slice(i, i + 1000));
+      }
+      setReviewStatus(count
+        ? `Queued ${count} transaction${count === 1 ? '' : 's'} for Codex. Suggestions will appear here.`
+        : 'These transactions are already queued or reviewed.');
+    } catch (error) {
+      setReviewStatus('Could not queue Codex review: ' + error.message);
+    } finally {
+      setRequestingReview(false);
     }
-    await fetchJournals(org.id).then(setJournals).catch(e => toast('Could not refresh reports: ' + e.message));
+  }
+
+  async function acceptSuggestions(ids) {
+    if (acceptingSuggestions) return;
+    const byId = new Map(txns.map(t => [t.id, t]));
+    const picks = ids.flatMap(id => {
+      const t = byId.get(id);
+      const catId = t && sugFor(t);
+      return catId ? [{ t, catId, codex: pendingCatMap[id]?.codexReview }] : [];
+    });
+    if (!picks.length) return;
+    setAcceptingSuggestions(true);
+    let saved = 0;
+    try {
+      for (let i = 0; i < picks.length; i += 5) {
+        const results = await Promise.allSettled(picks.slice(i, i + 5).map(async ({ t, catId, codex }) => {
+          if (codex) return approveCodex(codex, { refresh: false });
+          const acct = accounts.find(a => a.id === t.account_id);
+          await updateTransaction(t.id, { category_id: catId });
+          setTxns(previous => previous.map(item => item.id === t.id ? { ...item, cat: catId, category_id: catId } : item));
+          logAudit({ orgId: org.id, userId: user?.id, transaction: t, action: 'category_changed',
+            changedFields: { category: { from: 'Unallocated', to: catMap[catId]?.l } } }).catch(() => {});
+          await postCategoryJournal(org.id, t, catMap[catId], acct);
+        }));
+        saved += results.filter(result => result.status === 'fulfilled').length;
+      }
+      clearSel();
+      toast(saved === picks.length ? `Accepted ${saved} suggestion${saved === 1 ? '' : 's'}.`
+        : `${saved} of ${picks.length} suggestions completed. Refresh to check the rest.`);
+      await fetchJournals(org.id).then(setJournals).catch(() => toast('Allocations saved. Refresh to update reports.'));
+    } finally {
+      setAcceptingSuggestions(false);
+    }
+  }
+
+  async function dismissSuggestion(id) {
+    try {
+      await dismissCodex(pendingCatMap[id].codexReview);
+      toast('Codex suggestion dismissed.');
+    } catch (error) {
+      toast('Could not dismiss suggestion: ' + error.message);
+    }
   }
 
   // ── Handlers ──────────────────────────────────────────────────────────────
@@ -322,21 +372,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
       setJustAllocated(p => new Set([...p, txnId]));
       setTimeout(() => setJustAllocated(p => { const n = new Set(p); n.delete(txnId); return n; }), 2500);
     }
-    if (catId && txn && !getSessionPref('suppress_rule_prompt')) {
-      const key = txn.desc.toLowerCase().slice(0, 20), tr = recentAllocRef.current;
-      if (!tr[key]) tr[key] = { catId, count: 0 };
-      if (tr[key].catId === catId) {
-        tr[key].count++;
-        const noRule = !(rules || []).some(r => txn.desc.toLowerCase().includes(r.keyword?.toLowerCase()) && r.catId === catId);
-        if (tr[key].count >= 2 && noRule && !rulePrompt) {
-          setRulePrompt({ desc: txn.desc, catId, catLabel: next, keyword: (() => {
-            // Extract meaningful keyword: up to 4 words, strip reference codes
-            const words = txn.desc.trim().split(/\s+/);
-            return words.slice(0, Math.min(4, words.length)).filter((w, i) => i === 0 || !(/[0-9#]/.test(w) || w.length > 12)).join(' ').toLowerCase();
-          })() });
-        }
-      } else { tr[key] = { catId, count: 1 }; }
-    }
+
   }
 
   async function allocatePayee(txnId, payeeObj) {
@@ -452,15 +488,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
     toast('Transaction deleted.');
   }
 
-  async function acceptRule() {
-    const { keyword, catId, catLabel } = rulePrompt;
-    try {
-      const r = await createRule(org.id, { keyword, category_id: catId, payee_name: '', sort_order: (rules || []).length });
-      setRules(p => [...(p || []), { ...r, catId: r.category_id, keyword: r.keyword, payee: r.payee_name || '' }]);
-      toast(`Rule: "${keyword}" → ${catLabel}`);
-    } catch (e) { toast('Could not save: ' + e.message); }
-    setRulePrompt(null);
-  }
+
 
   function toggleSelect(e, id) {
     e.stopPropagation();
@@ -494,7 +522,8 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
           bulkBankId={bulkBankId} setBulkBankId={setBulkBankId}
           cats={cats} catsByType={catsByType}
           bulkAllocate={bulkAllocate} bulkAssignBank={bulkAssignBank}
-          sugIds={sugIds} selSugIds={selSugIds} acceptSuggestions={acceptSuggestions}
+          sugIds={sugIds} selSugIds={selSugIds} acceptSuggestions={acceptSuggestions} acceptingSuggestions={acceptingSuggestions}
+          runCodexReview={runCodexReview} canRunCodex={codexCandidates.length > 0 && !requestingReview} reviewStatus={reviewStatus}
           setShowAdd={setShowAdd} onImport={onNavigate ? () => onNavigate('import') : null}
           allTxns={txns}
           showFilter={showFilter} setShowFilter={setShowFilter}
@@ -542,8 +571,9 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
                   accounts={accounts} accountTab={accountTab}
                   pendingCatMap={pendingCatMap} justAllocated={justAllocated} selected={selected}
                   allocateCat={allocateCat} allocatePayee={allocatePayee}
+                  acceptSuggestion={id => acceptSuggestions([id])} dismissSuggestion={dismissSuggestion} acceptingSuggestions={acceptingSuggestions}
                   saveDesc={saveDesc} handleCreateCat={handleCreateCat}
-                  toggleSelect={toggleSelect} requestDelete={requestDelete} setDetailId={setDetailId}
+                  toggleSelect={toggleSelect} requestDelete={requestDelete} setDetailId={setDetailId} openRuleFeedback={() => onNavigate?.('approve')}
                   org={org} PALETTE={PALETTE}
                   runningBal={showBalance ? runningBal[t.id] : null}
                   showBalance={showBalance}
@@ -620,11 +650,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
       {detailId !== null && <TransactionModal txnId={detailId} onClose={() => setDetailId(null)} />}
       {showAdd && <AddTransactionModal onClose={() => setShowAdd(false)} />}
       <DeleteToast txn={pendingDelete} onConfirm={confirmDelete} onCancel={() => setPendingDelete(null)} />
-      {rulePrompt && (
-        <MakeRulePrompt desc={rulePrompt.desc} catLabel={rulePrompt.catLabel}
-          onAccept={acceptRule} onDismiss={() => setRulePrompt(null)}
-          onNeverShow={() => { setSessionPref('suppress_rule_prompt', true); setRulePrompt(null); }} />
-      )}
+
     </>
   );
 }

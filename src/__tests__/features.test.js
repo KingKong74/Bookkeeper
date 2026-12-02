@@ -18,13 +18,13 @@ const has = (fileOrFiles, str) => {
 };
 
 describe('Transactions', () => {
-  const f = ['views/Banking/Transactions/index.jsx','views/Banking/Transactions/TransactionFilters.jsx','views/Banking/Transactions/TransactionRow.jsx','views/Banking/Transactions/InlineCatPicker.jsx','views/Banking/Transactions/InlinePayeePicker.jsx','views/Banking/Transactions/InlineDescEditor.jsx','views/Banking/Transactions/DeleteToast.jsx','views/Banking/Transactions/MakeRulePrompt.jsx','views/Banking/Transactions/transactionHelpers.js'];
+  const f = ['views/Banking/Transactions/index.jsx','views/Banking/Transactions/TransactionFilters.jsx','views/Banking/Transactions/TransactionRow.jsx','views/Banking/Transactions/InlineCatPicker.jsx','views/Banking/Transactions/InlinePayeePicker.jsx','views/Banking/Transactions/InlineDescEditor.jsx','views/Banking/Transactions/DeleteToast.jsx','views/Banking/Transactions/transactionHelpers.js'];
   it('account tabs',           () => expect(has(f,'accountTab')).toBe(true));
   it('unlinked tab',           () => expect(has(f,'unlinked')).toBe(true));
   it('bulk allocate',          () => expect(has(f,'bulkAllocate')).toBe(true));
   it('shift+click',            () => expect(has(f,'shiftKey')).toBe(true));
   it('ctrl+a',                 () => expect(has(f,'ctrlKey')).toBe(true));
-  it('rule prompt',            () => expect(has(f,'MakeRulePrompt')).toBe(true));
+  it('can request a Codex review from the ledger', () => expect(has(f,'Run Codex review')).toBe(true));
   it('inline cat picker',      () => expect(has(f,'InlineCatPicker')).toBe(true));
   it('inline payee picker',    () => expect(has(f,'InlinePayeePicker')).toBe(true));
   it('inline desc editor',     () => expect(has(f,'InlineDescEditor')).toBe(true));
@@ -53,7 +53,6 @@ describe('ImportStatement', () => {
     'views/Banking/ImportStatement/index.jsx',
     'views/Banking/ImportStatement/ImportUpload.jsx',
     'views/Banking/ImportStatement/ImportReviewTable.jsx',
-    'views/Banking/ImportStatement/ImportRuleBuilderModal.jsx',
     'views/Banking/ImportStatement/CreateAccountModal.jsx',
     'views/Banking/ImportStatement/importHelpers.js',
   ];
@@ -66,10 +65,7 @@ describe('ImportStatement', () => {
   it('per-file section headers',() => expect(has(f,'_fileIdx')).toBe(true));
   it('add more files button',  () => expect(has(f,'Add more') || has(f,'Add more files')).toBe(true));
   it('remove individual file', () => expect(has(f,'removeFile') || has(f,'keysToRemove')).toBe(true));
-  it('rule builder modal',     () => expect(has(f,'showRuleBuilder')).toBe(true));
-  it('rule builder forms',     () => expect(has(f,'ruleBuilderSeed') || has(f,'ruleBuilderForms')).toBe(true));
-  it('review & add rules btn', () => expect(has(f,'Review & add rules')).toBe(true));
-  it('saves rules to DB',      () => expect(has(f,'createRule')).toBe(true));
+  it('leaves rule drafting to Codex review', () => expect(has(f, 'Repeating pattern banner')).toBe(false));
   it('no dynamic imports',     () => expect(has(f,'await import')).toBe(false));
 });
 
@@ -152,10 +148,10 @@ describe('ChartOfAccounts - drill edit', () => {
 });
 
 describe('Transactions - opaque inputs', () => {
-  const f = ['views/Banking/Transactions/index.jsx','views/Banking/Transactions/TransactionFilters.jsx','views/Banking/Transactions/TransactionRow.jsx','views/Banking/Transactions/InlineCatPicker.jsx','views/Banking/Transactions/InlinePayeePicker.jsx','views/Banking/Transactions/InlineDescEditor.jsx','views/Banking/Transactions/DeleteToast.jsx','views/Banking/Transactions/MakeRulePrompt.jsx','views/Banking/Transactions/transactionHelpers.js'];
+  const f = ['views/Banking/Transactions/index.jsx','views/Banking/Transactions/TransactionFilters.jsx','views/Banking/Transactions/TransactionRow.jsx','views/Banking/Transactions/InlineCatPicker.jsx','views/Banking/Transactions/InlinePayeePicker.jsx','views/Banking/Transactions/InlineDescEditor.jsx','views/Banking/Transactions/DeleteToast.jsx','views/Banking/Transactions/transactionHelpers.js'];
   it('cat input fully opaque',             () => expect(has(f,"background: 'var(--bg-card)'") || has(f,"background:'var(--bg-card)'")).toBe(true));
   it('accept suggestion button',          () => expect(has(f,'className="tx-accept"')).toBe(true));
-  it('smart keyword extraction',           () => expect(has(f,'meaningful')).toBe(true));
+  it('routes Codex approval through the review handler', () => expect(has(f,'approveCodex(codex')).toBe(true));
 });
 
 describe('AutoCatRules', () => {
@@ -199,7 +195,7 @@ describe('AutoCatRules - DB delete', () => {
 });
 
 describe('Transactions - search inputs opaque', () => {
-  const f = ['views/Banking/Transactions/index.jsx','views/Banking/Transactions/TransactionFilters.jsx','views/Banking/Transactions/TransactionRow.jsx','views/Banking/Transactions/InlineCatPicker.jsx','views/Banking/Transactions/InlinePayeePicker.jsx','views/Banking/Transactions/InlineDescEditor.jsx','views/Banking/Transactions/DeleteToast.jsx','views/Banking/Transactions/MakeRulePrompt.jsx','views/Banking/Transactions/transactionHelpers.js'];
+  const f = ['views/Banking/Transactions/index.jsx','views/Banking/Transactions/TransactionFilters.jsx','views/Banking/Transactions/TransactionRow.jsx','views/Banking/Transactions/InlineCatPicker.jsx','views/Banking/Transactions/InlinePayeePicker.jsx','views/Banking/Transactions/InlineDescEditor.jsx','views/Banking/Transactions/DeleteToast.jsx','views/Banking/Transactions/transactionHelpers.js'];
   it('cat search input not transparent',() => {
     const content = require('fs').readFileSync(require('path').resolve(__dirname,'..','views/Banking/Transactions.jsx'),'utf8');
     // Should NOT have transparent background on search inputs inside dropdowns
@@ -220,7 +216,6 @@ describe('ImportStatement — loading + redirect', () => {
     'views/Banking/ImportStatement/index.jsx',
     'views/Banking/ImportStatement/ImportUpload.jsx',
     'views/Banking/ImportStatement/ImportReviewTable.jsx',
-    'views/Banking/ImportStatement/ImportRuleBuilderModal.jsx',
     'views/Banking/ImportStatement/CreateAccountModal.jsx',
     'views/Banking/ImportStatement/importHelpers.js',
   ];
@@ -228,7 +223,7 @@ describe('ImportStatement — loading + redirect', () => {
   it('loading spinner animation',        () => expect(has(f,'ledger-spin')).toBe(true));
   it('always redirects after import',    () => expect(has(f,"onNavigate('transactions')")).toBe(true));
   it('no conditional redirect on payees',() => expect(has(f,"newPayeeNames.size === 0")).toBe(false));
-  it('skip-rules pending notice',        () => expect(has(f,'pending suggestions')).toBe(true));
+  it('keeps merchant suggestions after import', () => expect(has(f,'savePendingSuggestions')).toBe(true));
   it('no rule cap slice(0,10)',          () => {
     // The slice in the banner pill display (max 5 pills) is cosmetic and OK
     // But analyseImportedTransactions itself should not cap — check helpers
@@ -238,7 +233,7 @@ describe('ImportStatement — loading + redirect', () => {
 });
 
 describe('Transactions — click-to-edit removed', () => {
-  const f = ['views/Banking/Transactions/index.jsx','views/Banking/Transactions/TransactionFilters.jsx','views/Banking/Transactions/TransactionRow.jsx','views/Banking/Transactions/InlineCatPicker.jsx','views/Banking/Transactions/InlinePayeePicker.jsx','views/Banking/Transactions/InlineDescEditor.jsx','views/Banking/Transactions/DeleteToast.jsx','views/Banking/Transactions/MakeRulePrompt.jsx','views/Banking/Transactions/transactionHelpers.js'];
+  const f = ['views/Banking/Transactions/index.jsx','views/Banking/Transactions/TransactionFilters.jsx','views/Banking/Transactions/TransactionRow.jsx','views/Banking/Transactions/InlineCatPicker.jsx','views/Banking/Transactions/InlinePayeePicker.jsx','views/Banking/Transactions/InlineDescEditor.jsx','views/Banking/Transactions/DeleteToast.jsx','views/Banking/Transactions/transactionHelpers.js'];
   it('amount cell has no onClick setDetailId',  () => expect(has(f,"onClick={()=>setDetailId(t.id)}>{t.amt>=0?'+'")).toBe(false));
   it('status cell has no onClick setDetailId',  () => expect(has(f,"cursor:'pointer' }} onClick={()=>setDetailId(t.id)}>")).toBe(false));
   it('TransactionModal still exists for edit',  () => expect(has(f,'TransactionModal')).toBe(true));

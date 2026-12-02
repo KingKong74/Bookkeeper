@@ -263,6 +263,7 @@ div:hover > .inline-clear-btn { opacity: 0.5 !important; }
 .tx-chip-src { font-size: 11px; color: var(--stone); flex-shrink: 0; }
 .tx-accept {
   margin-inline-start: auto;
+  min-width: 72px;
   height: 28px; padding: 0 10px; border-radius: 6px; border: none; cursor: pointer; flex-shrink: 0;
   background: var(--al); color: var(--a2); font: inherit; font-size: 12.5px; font-weight: 500;
 }

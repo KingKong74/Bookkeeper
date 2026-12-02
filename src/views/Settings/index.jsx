@@ -4,7 +4,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { updateOrgSetting, upsertMerchantHint, disableMerchantHint } from '../../lib/supabase';
-import { clearSessionPref } from '../../hooks/useSessionPref';
 import { PALETTES, getPalette, setPalette } from '../../utils/theme';
 
 function Section({ title, children }) {
@@ -206,9 +205,6 @@ export function Settings() {
       </Section>
 
       <Section title="Prompts">
-        <Row label="Auto-cat rule suggestions" sub='"Make this a rule?" prompt after repeated category allocations'>
-          <button className="btn btn-sm" onClick={()=>{clearSessionPref('suppress_rule_prompt');toast('Rule prompt re-enabled.');}}>Re-enable</button>
-        </Row>
       </Section>
 
       <Section title="Data">
