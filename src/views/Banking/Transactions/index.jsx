@@ -5,6 +5,7 @@
  * filter row, then the table. UI lives in TransactionFilters and TransactionRow.
  */
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { codexReviewFlag } from '../../../utils/codexDigest';
 import { useCodexReviews } from '../../../hooks/useCodexReviews';
 import { useLocalStorage } from '../../../hooks/useLocalStorage';
 import { useApp } from '../../../context/AppContext';
@@ -33,7 +34,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
   const [approvalProgress, setApprovalProgress] = useState(null);
   const acceptingSuggestions = approvalProgress !== null;
   const codexByTransaction = useMemo(() => new Map(
-    reviews.filter(review => !review.transactions.category_id && (review.suggested_cat_id || review.rule_note))
+    reviews.filter(review => !review.transactions.category_id && (review.suggested_cat_id || review.rule_note || review.reason || (review.review_flag && review.review_flag !== 'none')))
       .map(review => [review.transaction_id, review]),
   ), [reviews]);
 
@@ -49,6 +50,10 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
   const [localDateTo,   setLocalDateTo]   = useLocalStorage('ledger.transactions.localDateTo', '');
   const [sortCol,     setSortCol]     = useLocalStorage('ledger.transactions.sortCol', 'date');
   const [sortDir,     setSortDir]     = useLocalStorage('ledger.transactions.sortDir', 'desc');
+
+  const [pageSize, setPageSize] = useLocalStorage('ledger.transactions.pageSize', 50);
+  const [page, setPage] = useState({ key: '', index: 0 });
+  const tableRef = useRef(null);
 
   const requestedAccountTab = defaultAccountTab ?? savedAccountTab;
   const accountTab = requestedAccountTab === 'unlinked' || accounts?.some(account => account.id === requestedAccountTab)
@@ -123,18 +128,6 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
     if (defaultAccountTab !== null) { setAccountTab(defaultAccountTab); onClearDefaultTab?.(); }
   }, [defaultAccountTab]); // eslint-disable-line
 
-  useEffect(() => {
-    function onKeyDown(e) {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'a' && !e.target.matches('input,textarea,select')) {
-        e.preventDefault();
-        setSelected(new Set((window.__ledgerFt || []).map(t => t.id)));
-      }
-      if (e.key === 'Escape') clearSel();
-    }
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
-
   const catsByType = useMemo(() => {
     const g = {}; CAT_TYPE_ORDER.forEach(t => { g[t] = []; });
     (cats || []).forEach(c => { if (g[c.t]) g[c.t].push(c); });
@@ -176,50 +169,78 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
     return { total, matched, unmatched: total - matched, pct: total > 0 ? Math.round(matched / total * 100) : 0, totalIn, totalOut };
   }, [baseFt]);
 
-  let ft = [...baseFt];
-  // Reconcile: needs categorisation
-  if (allocTab === 'uncategorised') ft = ft.filter(t => !t.cat);
-  // Bank Statements: all imported bank transactions (reconciled + unreconciled)
-  if (allocTab === 'categorised')   ft = ft.filter(t => !!t.cat);
-  // Account Transactions ('all'): no extra filter — shows everything
-  if (search) { const q = search.toLowerCase(); ft = ft.filter(t => (t.desc || '').toLowerCase().includes(q) || (t.payee || '').toLowerCase().includes(q) || (t.date || '').includes(q) || Math.abs(t.amt ?? 0).toFixed(2).includes(q)); }
-  if (typeFilter === 'in')  ft = ft.filter(t => t.amt > 0);
-  if (typeFilter === 'out') ft = ft.filter(t => t.amt < 0);
-  if (payeeFilter === '__none') ft = ft.filter(t => !t.payee);
-  else if (payeeFilter) ft = ft.filter(t => t.payee === payeeFilter);
-  ft = [...ft].sort((a, b) => {
-    let av, bv;
-    if      (sortCol === 'date')  { av = a.date || '';  bv = b.date || ''; }
-    else if (sortCol === 'desc')  { av = (a.desc || a.description || '').toLowerCase(); bv = (b.desc || b.description || '').toLowerCase(); }
-    else if (sortCol === 'payee') { av = (a.payee || '').toLowerCase(); bv = (b.payee || '').toLowerCase(); }
-    else if (sortCol === 'amt')   { av = a.amt ?? 0;   bv = b.amt ?? 0; }
-    else if (sortCol === 'cat')   { av = (catMap[a.cat]?.l || '').toLowerCase(); bv = (catMap[b.cat]?.l || '').toLowerCase(); }
-    else                          { av = a.date || '';  bv = b.date || ''; }
-    if (av < bv) return sortDir === 'asc' ? -1 : 1;
-    if (av > bv) return sortDir === 'asc' ? 1 : -1;
-    // Same-day tiebreaker: use post_datetime (exact Basiq posting time) if available.
-    // This gives us true intraday chronological order from the bank.
-    const pa = a.post_datetime || '', pb = b.post_datetime || '';
-    if (pa && pb && pa !== pb) {
-      return sortDir === 'asc' ? pa.localeCompare(pb) : pb.localeCompare(pa);
+  const ft = useMemo(() => {
+    let ft = baseFt;
+    // Reconcile: needs categorisation
+    if (allocTab === 'uncategorised') ft = ft.filter(t => !t.cat);
+    // Bank Statements: all imported bank transactions (reconciled + unreconciled)
+    if (allocTab === 'categorised')   ft = ft.filter(t => !!t.cat);
+    // Account Transactions ('all'): no extra filter — shows everything
+    if (search) { const q = search.toLowerCase(); ft = ft.filter(t => (t.desc || '').toLowerCase().includes(q) || (t.payee || '').toLowerCase().includes(q) || (t.date || '').includes(q) || Math.abs(t.amt ?? 0).toFixed(2).includes(q)); }
+    if (typeFilter === 'in')  ft = ft.filter(t => t.amt > 0);
+    if (typeFilter === 'out') ft = ft.filter(t => t.amt < 0);
+    if (payeeFilter === '__none') ft = ft.filter(t => !t.payee);
+    else if (payeeFilter) ft = ft.filter(t => t.payee === payeeFilter);
+    return [...ft].sort((a, b) => {
+      let av, bv;
+      if      (sortCol === 'date')  { av = a.date || '';  bv = b.date || ''; }
+      else if (sortCol === 'desc')  { av = (a.desc || a.description || '').toLowerCase(); bv = (b.desc || b.description || '').toLowerCase(); }
+      else if (sortCol === 'payee') { av = (a.payee || '').toLowerCase(); bv = (b.payee || '').toLowerCase(); }
+      else if (sortCol === 'amt')   { av = a.amt ?? 0;   bv = b.amt ?? 0; }
+      else if (sortCol === 'cat')   { av = (catMap[a.cat]?.l || '').toLowerCase(); bv = (catMap[b.cat]?.l || '').toLowerCase(); }
+      else                          { av = a.date || '';  bv = b.date || ''; }
+      if (av < bv) return sortDir === 'asc' ? -1 : 1;
+      if (av > bv) return sortDir === 'asc' ? 1 : -1;
+      // Same-day tiebreaker: use post_datetime (exact Basiq posting time) if available.
+      // This gives us true intraday chronological order from the bank.
+      const pa = a.post_datetime || '', pb = b.post_datetime || '';
+      if (pa && pb && pa !== pb) {
+        return sortDir === 'asc' ? pa.localeCompare(pb) : pb.localeCompare(pa);
+      }
+      // Fallback: credits post LAST chronologically = FIRST in desc display
+      const aIsCredit = (a.amt ?? 0) > 0, bIsCredit = (b.amt ?? 0) > 0;
+      if (aIsCredit !== bIsCredit) {
+        return sortDir === 'asc'
+          ? (aIsCredit ? 1 : -1)
+          : (aIsCredit ? -1 : 1);
+      }
+      return 0;
+    });
+  }, [baseFt, allocTab, search, typeFilter, payeeFilter, sortCol, sortDir, catMap]);
+
+  const rowsPerPage = [25, 50, 100].includes(pageSize) ? pageSize : 50;
+  const pageKey = JSON.stringify([accountTab, allocTab, search, typeFilter, payeeFilter, localDateFrom, localDateTo, sortCol, sortDir, rowsPerPage]);
+  const pageCount = Math.max(1, Math.ceil(ft.length / rowsPerPage));
+  const pageIndex = page.key === pageKey ? Math.min(page.index, pageCount - 1) : 0;
+  const pageStart = pageIndex * rowsPerPage;
+  const pageRows = useMemo(() => ft.slice(pageStart, pageStart + rowsPerPage), [ft, pageStart, rowsPerPage]);
+
+  function goToPage(index) {
+    setPage({ key: pageKey, index });
+    lastClickedIdx.current = null;
+    tableRef.current?.scrollIntoView({ block: 'start' });
+  }
+
+  useEffect(() => {
+    function onKeyDown(event) {
+      if ((event.ctrlKey || event.metaKey) && event.key === 'a' &&
+        !event.target.matches('input,textarea,select,[contenteditable="true"]')) {
+        event.preventDefault();
+        setSelected(previous => new Set([...previous, ...pageRows.map(t => t.id)]));
+      }
+      if (event.key === 'Escape') setSelected(new Set());
     }
-    // Fallback: credits post LAST chronologically = FIRST in desc display
-    const aIsCredit = (a.amt ?? 0) > 0, bIsCredit = (b.amt ?? 0) > 0;
-    if (aIsCredit !== bIsCredit) {
-      return sortDir === 'asc'
-        ? (aIsCredit ? 1 : -1)
-        : (aIsCredit ? -1 : 1);
-    }
-    return 0;
-  });
-  if (typeof window !== 'undefined') window.__ledgerFt = ft;
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [pageRows]);
+
   const showBalance = allocTab === 'all' && !!accountTab && accountTab !== 'unlinked'; // Running balance only for a single account's full list
 
   // Running balance: computed directly from ft (the displayed rows) in display order.
   // This guarantees the balance shown for each row matches exactly the order the user sees.
   // ft is already sorted newest-first; we reverse it to walk oldest→newest.
   // showBalance is only true when a single account is selected, so ft is already per-account.
-  const runningBal = (() => {
+  const runningBal = useMemo(() => {
     if (!showBalance || !accountTab) return {};
     const acct  = (accounts || []).find(a => a.id === accountTab);
     if (!acct) return {};
@@ -249,7 +270,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
       }
     });
     return map;
-  })();
+  }, [ft, accounts, accountTab, showBalance]);
 
   const ua            = baseFt.filter(t => !t.cat).length;
   const unlinkedCount = useMemo(() => (txns || []).filter(t => !t.account_id).length, [txns]);
@@ -260,7 +281,10 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
     if (!sid || !catMap[sid]) return null;
     return (cats || []).some(ch => ch.parent_id === sid && ch.is_active !== false) ? null : sid;
   }
-  const sugIds    = ft.filter(t => sugFor(t)).map(t => t.id);
+  const sugIds = ft.filter(t => {
+    const review = pendingCatMap[t.id]?.codexReview;
+    return sugFor(t) && (!review || !codexReviewFlag(review));
+  }).map(t => t.id);
   const selSugIds = sugIds.filter(id => selected.has(id));
 
   const codexCandidates = ft.filter(t => !t.cat && !t.pending_import && (!selected.size || selected.has(t.id)));
@@ -486,16 +510,26 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
 
   function toggleSelect(e, id) {
     e.stopPropagation();
-    const idx = ft.findIndex(t => t.id === id);
-    if (e.shiftKey && lastClickedIdx.current !== null) {
-      const lo = Math.min(lastClickedIdx.current, idx), hi = Math.max(lastClickedIdx.current, idx);
-      setSelected(p => { const n = new Set(p); for (let i = lo; i <= hi; i++) n.add(ft[i].id); return n; });
+    const idx = pageRows.findIndex(t => t.id === id);
+    const clicked = lastClickedIdx.current;
+    if (e.shiftKey && clicked?.key === pageKey && clicked.index === pageIndex && pageRows[clicked.row]?.id === clicked.id) {
+      const lo = Math.min(clicked.row, idx), hi = Math.max(clicked.row, idx);
+      setSelected(previous => new Set([...previous, ...pageRows.slice(lo, hi + 1).map(t => t.id)]));
     } else {
       setSelected(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
-      lastClickedIdx.current = idx;
+      lastClickedIdx.current = { key: pageKey, index: pageIndex, row: idx, id };
     }
   }
-  function selectAll() { setSelected(new Set(ft.map(t => t.id))); }
+  function selectPage(checked) {
+    setSelected(previous => {
+      const next = new Set(previous);
+      for (const t of pageRows) {
+        if (checked) next.add(t.id);
+        else next.delete(t.id);
+      }
+      return next;
+    });
+  }
   function clearSel()  { setSelected(new Set()); }
   function switchAccount(id) { setAccountTab(id); clearSel(); setAllocTab('all'); }
 
@@ -525,7 +559,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
           localDateTo={localDateTo} setLocalDateTo={setLocalDateTo}
         />
 
-        <div className="tx-table-wrap">
+        <div className="tx-table-wrap" ref={tableRef}>
           <table className="tx-table">
             <colgroup>
               <col style={{ width: 32 }} />
@@ -541,7 +575,9 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
             <thead>
               <tr>
                 <th className="tx-nosort">
-                  <input type="checkbox" className="tx-check" checked={ft.length > 0 && ft.every(t => selected.has(t.id))} onChange={e => e.target.checked ? selectAll() : setSelected(new Set())} />
+                  <input type="checkbox" className="tx-check" aria-label="Select transactions on this page"
+                    checked={pageRows.length > 0 && pageRows.every(t => selected.has(t.id))}
+                    onChange={event => selectPage(event.target.checked)} />
                 </th>
                 {[['date', 'Date'], ['desc', 'Description'], ['payee', 'Payee'], ['cat', 'Category']].map(([col, label]) => (
                   <th key={col} className={sortCol === col ? 'sorted' : ''} onClick={() => toggleSort(col)}>
@@ -557,7 +593,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
               </tr>
             </thead>
             <tbody>
-              {ft.map(t => (
+              {pageRows.map(t => (
                 <TransactionRow
                   key={t.id}
                   t={t}
@@ -584,6 +620,21 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
             </tbody>
           </table>
         </div>
+        {ft.length > 0 && (
+          <nav className="tx-pagination" aria-label="Transaction pages">
+            <span role="status">Showing {pageStart + 1}–{Math.min(pageStart + rowsPerPage, ft.length)} of {ft.length.toLocaleString()}</span>
+            <label>Rows per page
+              <select className="tx-select" value={rowsPerPage} onChange={event => setPageSize(Number(event.target.value))}>
+                {[25, 50, 100].map(size => <option key={size} value={size}>{size}</option>)}
+              </select>
+            </label>
+            <div className="tx-page-buttons">
+              <button type="button" className="tx-btn" disabled={pageIndex === 0} onClick={() => goToPage(pageIndex - 1)}>Previous</button>
+              <span>Page {pageIndex + 1} of {pageCount}</span>
+              <button type="button" className="tx-btn" disabled={pageIndex + 1 >= pageCount} onClick={() => goToPage(pageIndex + 1)}>Next</button>
+            </div>
+          </nav>
+        )}
       </div>
 
       {/* Create-category modal */}

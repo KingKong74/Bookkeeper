@@ -12,19 +12,20 @@ export function InlinePayeePicker({ txnId, currentPayee, payees, setPayees, onSe
   const [hi,   setHi]   = useState(0);
   const containerRef    = useRef(null);
 
-  const filtered  = (payees||[]).filter(p => p.name.toLowerCase().includes(q.toLowerCase()));
-  const canCreate = q.trim().length > 1 && !(payees||[]).find(p => p.name.toLowerCase() === q.trim().toLowerCase());
+  const filtered  = open ? (payees || []).filter(p => p.name.toLowerCase().includes(q.toLowerCase())) : [];
+  const canCreate = open && q.trim().length > 1 && !(payees||[]).find(p => p.name.toLowerCase() === q.trim().toLowerCase());
   const allItems  = canCreate ? [...filtered, { _create:true, name:q.trim() }] : filtered;
 
   useEffect(() => setHi(0), [q]);
 
   useEffect(() => {
+    if (!open) return;
     function down(e) {
       if (containerRef.current && !containerRef.current.contains(e.target)) setOpen(false);
     }
     document.addEventListener('mousedown', down);
     return () => document.removeEventListener('mousedown', down);
-  }, []);
+  }, [open]);
 
   async function createAndSelect(name) {
     const col  = (PALETTE||[])[payees.length % (PALETTE||['#888']).length] || '#888';

@@ -5,6 +5,7 @@ import React, { useMemo } from 'react';
 import { useCodexReviews } from '../../hooks/useCodexReviews';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
 import { useApp } from '../../context/AppContext';
+import { codexReviewFlag } from '../../utils/codexDigest';
 import { runAutoCatRules, findMerchantSuggestion } from '../../utils/helpers';
 import { supabase, upsertPayee } from '../../lib/supabase';
 import { CodexAllocation } from './CodexAllocation';
@@ -16,7 +17,7 @@ export function AutoCategorise({ onNavigate }) {
   const [dismissed, setDismissed] = useLocalStorage(`ledger.suggestions.dismissed.${org?.id}`, []);
   const matches = useMemo(() => {
     const seen = new Set([...dismissed, ...codex.reviews
-      .filter(review => review.suggested_cat_id || review.rule_note)
+      .filter(review => !review.transactions.category_id && (review.suggested_cat_id || codexReviewFlag(review)))
       .map(review => review.transaction_id)]);
     const byId = new Map(txns.map(t => [t.id, t]));
     const parentIds = new Set(cats.filter(c => c.is_active !== false).map(c => c.parent_id));

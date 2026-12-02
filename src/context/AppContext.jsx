@@ -14,7 +14,7 @@
  * Context also exposes `txns` / `setTxns` as aliases for backward compat.
  */
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { supabase } from '../lib/supabase';
 import { getMyOrgs } from '../services/authService';
@@ -122,7 +122,7 @@ export function AppProvider({ children }) {
 
   // ── Derived maps ───────────────────────────────────────────
   // catMap keyed by DB uuid (used by reports)
-  const catMap = Object.fromEntries(categories.map(c => [c.id, c]));
+  const catMap = useMemo(() => Object.fromEntries(categories.map(c => [c.id, c])), [categories]);
   // Also key by the shorthand id field for legacy views
   const catMapById = { ...catMap };
 

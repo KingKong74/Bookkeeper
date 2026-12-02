@@ -3,10 +3,19 @@ import { useApp } from '../context/AppContext';
 import { supabase } from '../lib/supabase';
 import { fetchJournals } from '../services/journalService';
 
+function sameReview(a, b) {
+  return a?.id === b.id && a.suggested_cat_id === b.suggested_cat_id && a.reason === b.reason
+    && a.rule_note === b.rule_note && a.review_flag === b.review_flag
+    && a.transactions.category_id === b.transactions.category_id
+    && a.transactions.description === b.transactions.description && a.transactions.amount === b.transactions.amount
+    && a.transactions.date === b.transactions.date && a.transactions.account_id === b.transactions.account_id;
+}
+
 export function useCodexReviews() {
   const { org, setTxns, setJournals, toast } = useApp();
   const [reviews, setReviews] = useState([]);
   const [loadError, setLoadError] = useState(false);
+  const [loadingReviews, setLoadingReviews] = useState(true);
 
   useEffect(() => {
     if (!org?.id) return;
@@ -15,28 +24,31 @@ export function useCodexReviews() {
     async function load() {
       if (loading) return;
       loading = true;
-      const rows = [];
+      const rows = new Map();
       try {
         const pageSize = 500;
         for (let offset = 0;; offset += pageSize) {
           const { data, error } = await supabase.from('pending_suggestions')
-            .select('id, transaction_id, suggested_cat_id, reason, rule_note, transactions!inner(id, description, amount, date, category_id, account_id)')
+            .select('id, transaction_id, suggested_cat_id, reason, rule_note, review_flag, transactions!inner(id, description, amount, date, category_id, account_id)')
             .eq('org_id', org.id)
             .eq('source', 'codex')
-            .or('suggested_cat_id.not.is.null,rule_note.not.is.null')
+            .or('suggested_cat_id.not.is.null,rule_note.not.is.null,reason.not.is.null,review_flag.in.(uncertain,transfer_refund,rule_conflict,unusual)')
             .order('created_at', { ascending: false })
             .order('id')
             .range(offset, offset + pageSize - 1);
           if (error) throw error;
           if (!active) return;
-          rows.push(...(data || []));
+          for (const review of data || []) rows.set(review.id, review);
           if (!data || data.length < pageSize) break;
         }
-        setReviews(rows);
+        const fresh = [...rows.values()];
+        setReviews(previous => previous.length === fresh.length && fresh.every((row, index) => sameReview(previous[index], row))
+          ? previous : fresh);
         setLoadError(false);
       } catch {
         if (active) setLoadError(true);
       } finally {
+        if (active) setLoadingReviews(false);
         loading = false;
       }
     }
@@ -100,7 +112,7 @@ export function useCodexReviews() {
 
   async function dismiss(review) {
     const { error } = await supabase.from('pending_suggestions')
-      .update({ suggested_cat_id: null, reason: null, rule_note: null })
+      .update({ suggested_cat_id: null, reason: null, rule_note: null, review_flag: null })
       .eq('id', review.id).eq('org_id', org.id).eq('source', 'codex');
     if (error) throw error;
     setReviews(previous => previous.filter(item => item.id !== review.id));
@@ -115,5 +127,5 @@ export function useCodexReviews() {
     return data;
   }
 
-  return { reviews, loadError, approveChunks, dismiss, requestReview };
+  return { reviews, loadError, loadingReviews, approveChunks, dismiss, requestReview };
 }

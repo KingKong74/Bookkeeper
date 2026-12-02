@@ -15,12 +15,9 @@ export function InlineCatPicker({ txnId, currentCatId, cats, catMap, onSelect, o
   const [hi,   setHi]   = useState(0);
   const containerRef    = useRef(null);
 
-  // Selectable = active accounts that are NOT parents-with-active-children
-  const selectable = (cats||[]).filter(c => {
-    if (c.is_active === false) return false;
-    const hasSubs = cats.some(ch=>ch.parent_id===c.id&&ch.is_active!==false);
-    return !hasSubs;
-  });
+  // Build the option list only when this row's picker is open.
+  const parentIds = open ? new Set(cats.filter(c => c.is_active !== false).map(c => c.parent_id)) : null;
+  const selectable = open ? cats.filter(c => c.is_active !== false && !parentIds.has(c.id)) : [];
   const flat = q.trim()
     ? selectable.filter(c => {
         const lq = q.toLowerCase();
@@ -31,12 +28,13 @@ export function InlineCatPicker({ txnId, currentCatId, cats, catMap, onSelect, o
   useEffect(() => setHi(0), [q]);
 
   useEffect(() => {
+    if (!open) return;
     function down(e) {
       if (containerRef.current && !containerRef.current.contains(e.target)) setOpen(false);
     }
     document.addEventListener('mousedown', down);
     return () => document.removeEventListener('mousedown', down);
-  }, []);
+  }, [open]);
 
   function pick(catId) {
     onSelect(txnId, catId);
@@ -97,7 +95,7 @@ export function InlineCatPicker({ txnId, currentCatId, cats, catMap, onSelect, o
 
   let globalIdx = 0;
 
-  const srcLabel = suggestionLabel === 'codex' ? 'Codex' : suggestionLabel === 'intel' ? 'Merchant' : 'Rule';
+  const srcLabel = suggestionLabel === 'codex' ? (onRuleFeedback ? 'Codex · Check' : 'Codex') : suggestionLabel === 'intel' ? 'Merchant' : 'Rule';
   function openPicker(e) { e.stopPropagation(); setQ(''); setOpen(o => !o); }
 
   // Flip the dropdown above the trigger when there isn't room below
@@ -136,7 +134,7 @@ export function InlineCatPicker({ txnId, currentCatId, cats, catMap, onSelect, o
             Choose category<span style={{ fontSize:10 }}>▾</span>
           </button>
           {onRuleFeedback && <button type="button" className="tx-btn tx-btn--sm" title={suggestionReason}
-            onClick={onRuleFeedback}>Rule feedback</button>}
+            onClick={onRuleFeedback}>Codex has feedback</button>}
         </>
       )}
 

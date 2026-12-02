@@ -4,6 +4,7 @@
  * optional running balance, signed amount, actions.
  */
 import React from 'react';
+import { codexReviewFlag } from '../../../utils/codexDigest';
 import { fmt, fmtAcct } from '../../../utils/helpers';
 import { InlineCatPicker }  from './InlineCatPicker';
 import { InlinePayeePicker } from './InlinePayeePicker';
@@ -67,7 +68,7 @@ export function TransactionRow({
           onAcceptSuggestion={pending?.codexReview ? () => acceptSuggestion(t.id) : undefined}
           onDismissSuggestion={pending?.codexReview ? () => dismissSuggestion(t.id) : undefined}
           acceptingSuggestion={acceptingSuggestions}
-          onRuleFeedback={pending?.codexReview?.rule_note && !suggestionCatId ? openRuleFeedback : undefined}
+          onRuleFeedback={pending?.codexReview && (pending.codexReview.rule_note || codexReviewFlag(pending.codexReview)) ? openRuleFeedback : undefined}
         />
       </td>
       {accountTab === null && (
