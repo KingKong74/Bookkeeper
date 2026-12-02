@@ -467,7 +467,7 @@ export function TransactionModal({ txnId, onClose }) {
                   cursor:'pointer', fontSize:12.5, fontFamily:'var(--font-sans)',
                   color:      tab === key ? 'var(--ink)'   : 'var(--stone)',
                   fontWeight: tab === key ? 500             : 400,
-                  borderBottom: tab === key ? '2px solid #BA7517' : '2px solid transparent',
+                  borderBottom: tab === key ? '2px solid var(--a)' : '2px solid transparent',
                   marginBottom: -1,
                 }}
               >

@@ -12,12 +12,12 @@
 }
 .btn:hover   { background: var(--sand2); }
 .btn-a       { background: var(--a); color: var(--a-on); border-color: var(--a); }
-.btn-a:hover { background: var(--a2); }
+.btn-a:hover { background: var(--a-hover); border-color: var(--a-hover); }
 .btn-sm      { padding: 4px 9px; font-size: 11px; }
 .btn-ghost   { background: transparent; border: none; cursor: pointer; color: var(--stone); font-family: var(--font-sans); font-size: 12px; padding: 4px 8px; border-radius: var(--rr); }
 .btn-ghost:hover { background: var(--sand2); }
-.btn-approve { background: #EAF3DE; color: #27500A; border: 0.5px solid #A8CC80; font-size: 11px; padding: 3px 9px; border-radius: var(--rr); cursor: pointer; font-family: var(--font-sans); }
-.btn-approve:hover { background: #D4EAB8; }
+.btn-approve { background: var(--gnb); color: var(--gn); border: 0.5px solid rgba(47,122,52,0.35); font-size: 11px; padding: 3px 9px; border-radius: var(--rr); cursor: pointer; font-family: var(--font-sans); }
+.btn-approve:hover { filter: brightness(0.96); }
 .btn-reject  { background: var(--rdb); color: var(--rd); border: 0.5px solid #f09595; font-size: 11px; padding: 3px 9px; border-radius: var(--rr); cursor: pointer; font-family: var(--font-sans); }
 .btn-reject:hover { background: #f7c1c1; }
 

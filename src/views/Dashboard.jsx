@@ -1,34 +1,61 @@
 /**
- * views/Dashboard.jsx — Overhauled professional dashboard
- * Aesthetic: editorial financial terminal — warm, data-dense, breathing
+ * views/Dashboard.jsx — Financial overview
+ * Calm & minimal refresh: see design/screens/dashboard.html and styles/dashboard.css.
+ * Colour on numbers only when it means something: money in is green, red is
+ * kept for a real problem (deficit, overdrawn, over budget), amber/orange means
+ * "needs attention".
  */
 
-import React, { useState, useMemo } from 'react';
+import { useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import { MetricCard, PayeeAvatar } from '../components/ui/index';
-import { fmt, fmtAcct, filterByDateRange, payeeColor, runAutoCatRules, currentFYStart } from '../utils/helpers';
+import { fmt, filterByDateRange, runAutoCatRules } from '../utils/helpers';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-function pct(a, b) { return b === 0 ? 0 : Math.round((a / b) * 100); }
+const MINUS = '−';
+
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+/** Local YYYY-MM-DD (toISOString would shift to UTC and land on the previous day in AEST). */
+function ymd(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** $1,234.56 with a real minus sign; `plus` adds a leading + for positives. */
+function money(n, { plus = false } = {}) {
+  if (n < -0.005) return MINUS + fmt(n);
+  return (plus && n > 0.005 ? '+' : '') + fmt(n);
+}
+
+/** Compact net label for chart axis: +$2.6k / −$740 */
+function moneyK(n) {
+  const a = Math.abs(n);
+  const body = a >= 1000 ? `$${(a / 1000).toFixed(1)}k` : `$${Math.round(a)}`;
+  return (n < -0.5 ? MINUS : '+') + body;
+}
+
+function shortDate(iso) {
+  const [y, m, d] = (iso || '').split('-').map(Number);
+  if (!y || !m || !d) return iso || '';
+  return new Date(y, m - 1, d).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+}
 
 function getMonths(txns, n = 6) {
   const now = new Date();
   return Array.from({ length: n }, (_, i) => {
     const d    = new Date(now.getFullYear(), now.getMonth() - (n - 1 - i), 1);
-    const from = d.toISOString().slice(0, 10);
-    const to   = new Date(d.getFullYear(), d.getMonth() + 1, 0).toISOString().slice(0, 10);
+    const from = ymd(d);
+    const to   = ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0));
     const mo   = filterByDateRange(txns, from, to);
     const inc  = mo.filter(t => t.amt > 0).reduce((s, t) => s + t.amt, 0);
     const exp  = Math.abs(mo.filter(t => t.amt < 0).reduce((s, t) => s + t.amt, 0));
-    return { label: d.toLocaleString('default', { month: 'short' }), income: inc, expenses: exp, net: inc - exp, txns: mo };
+    return { label: d.toLocaleString('en-AU', { month: 'short' }), from, to, income: inc, expenses: exp, net: inc - exp, txns: mo };
   });
 }
 
-function buildInsights(txns, catMap, accounts, prevTxns) {
+function buildInsights(txns, catMap, prevTxns) {
   // Largest single expense
   const expenses = txns.filter(t => t.amt < 0).sort((a, b) => a.amt - b.amt);
   const biggest  = expenses[0] || null;
@@ -48,159 +75,79 @@ function buildInsights(txns, catMap, accounts, prevTxns) {
     .map(([l, v]) => ({ l, v, prev: prev[l] || 0, delta: v - (prev[l] || 0) }))
     .filter(x => x.delta > 0 && x.prev > 0)
     .sort((a, b) => b.delta - a.delta);
-  const runaway = catDelta[0] || null;
+  const runaway = catDelta[0] ? { ...catDelta[0], pct: Math.round(catDelta[0].delta / catDelta[0].prev * 100) } : null;
 
-  // Unusual transaction: more than 2× the average for that category
+  // Unusual transaction: well above the average for its category
   const avgByCat = {};
   txns.filter(t => t.amt < 0).forEach(t => {
     const c = catMap[t.cat]; if (!c) return;
-    if (!avgByCat[c.id]) avgByCat[c.id] = { sum: 0, count: 0, name: c.l };
+    if (!avgByCat[c.id]) avgByCat[c.id] = { sum: 0, count: 0 };
     avgByCat[c.id].sum += Math.abs(t.amt);
     avgByCat[c.id].count++;
   });
-  const unusual = txns.filter(t => t.amt < 0).find(t => {
-    const c = catMap[t.cat]; if (!c || !avgByCat[c.id]) return false;
+  let unusual = null;
+  for (const t of txns) {
+    if (t.amt >= 0) continue;
+    const c = catMap[t.cat]; if (!c || !avgByCat[c.id]) continue;
     const avg = avgByCat[c.id].sum / avgByCat[c.id].count;
-    return Math.abs(t.amt) > avg * 2.5 && Math.abs(t.amt) > 100;
-  });
+    if (Math.abs(t.amt) > avg * 2.5 && Math.abs(t.amt) > 100) { unusual = { ...t, ratio: Math.abs(t.amt) / avg }; break; }
+  }
 
-  // Recurring spend detection
-  const monthGroups = {};
+  // Recurring spend detection: same payee/description seen in 2+ months
+  const groups = {};
   txns.forEach(t => {
     const key = (t.payee || t.desc || '').toLowerCase().slice(0, 35);
-    if (!monthGroups[key]) monthGroups[key] = { months: new Set(), total: 0, amt: t.amt, desc: t.desc, payee: t.payee };
-    monthGroups[key].months.add(t.date.slice(0, 7));
-    monthGroups[key].total += t.amt;
+    if (!key) return;
+    if (!groups[key]) groups[key] = { months: new Set(), total: 0, amt: t.amt, desc: t.desc, payee: t.payee, last: t.date };
+    const g = groups[key];
+    g.months.add(t.date.slice(0, 7));
+    g.total += t.amt;
+    if (t.date > g.last) g.last = t.date;
   });
-  const recurring = Object.values(monthGroups).filter(g => g.months.size >= 2 && g.amt < 0);
-  const recurringCost = recurring.reduce((s, g) => s + Math.abs(g.total / g.months.size), 0);
+  const recurring = Object.values(groups)
+    .filter(g => g.months.size >= 2 && g.amt < 0)
+    .map(g => ({ ...g, monthly: Math.abs(g.total / g.months.size) }))
+    .sort((a, b) => b.monthly - a.monthly);
+  const recurringCost = recurring.reduce((s, g) => s + g.monthly, 0);
 
-  // Liquid assets & runway
-  const liquid = (accounts || [])
-    .filter(a => a.type === 'checking' || a.type === 'savings')
-    .reduce((s, a) => {
-      const bal = (a.opening_balance || 0) + txns.filter(t => t.account_id === a.id).reduce((ss, t) => ss + t.amt, 0);
-      return s + bal;
-    }, 0);
-
-  const last30 = txns.filter(t => {
-    const d = new Date(t.date);
-    return d > new Date(Date.now() - 30 * 864e5);
-  });
-  const monthlyExp = Math.abs(last30.filter(t => t.amt < 0).reduce((s, t) => s + t.amt, 0));
-  const runway     = monthlyExp > 0 ? liquid / monthlyExp : Infinity;
-
-  return { biggest, runaway, unusual, recurring, recurringCost, liquid, runway, monthlyExp };
+  return { biggest, runaway, unusual, recurring, recurringCost };
 }
+
+const TYPE_LABEL = { checking: 'Transaction', savings: 'Savings', credit_card: 'Credit card', investment: 'Investment', loan: 'Loan' };
+const isLiability = a => a.type === 'credit_card' || a.type === 'loan';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Sub-components
+// Small pieces
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Micro sparkline bar chart
-function SparkBars({ bars, height = 40 }) {
-  const max = Math.max(...bars.map(b => Math.max(b.income, b.expenses)), 1);
+const Icon = {
+  plus: <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>,
+};
+
+function Kpi({ label, value, valueClass = '', children }) {
   return (
-    <div style={{ display: 'flex', gap: 3, alignItems: 'flex-end', height: height + 16 }}>
-      {bars.map((b, i) => (
-        <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
-          <div style={{ width: '100%', display: 'flex', gap: 1.5, alignItems: 'flex-end', height }}>
-            <div style={{ flex: 1, borderRadius: '2px 2px 0 0', background: 'var(--gn)', opacity: 0.75, height: `${clamp(b.income / max, 0, 1) * height}px`, minHeight: b.income > 0 ? 2 : 0 }} />
-            <div style={{ flex: 1, borderRadius: '2px 2px 0 0', background: b.expenses > b.income ? 'var(--rd)' : 'var(--a)', opacity: 0.8, height: `${clamp(b.expenses / max, 0, 1) * height}px`, minHeight: b.expenses > 0 ? 2 : 0 }} />
-          </div>
-          <span style={{ fontSize: 9, color: 'var(--stone2)', letterSpacing: '0.01em' }}>{b.label}</span>
-        </div>
-      ))}
+    <div className="card kpi">
+      <div className="kpi-l">{label}</div>
+      <div className={`kpi-v ${valueClass}`}>{value}</div>
+      <div className="kpi-s">{children}</div>
     </div>
   );
 }
 
-// Runway arc gauge
-function RunwayGauge({ months, liquid, monthly }) {
-  const isInfinite = !isFinite(months) || months > 36;
-  const safeMo     = isInfinite ? 36 : months;
-  const angle      = clamp(safeMo / 24, 0, 1) * 180; // 0-180 degrees half-arc
-  const r = 54, cx = 64, cy = 64;
-  const toXY = (deg) => {
-    const rad = (180 - deg) * (Math.PI / 180);
-    return { x: cx + r * Math.cos(rad), y: cy - r * Math.sin(rad) };
-  };
-  const end = toXY(angle);
-  const color = months < 3 ? 'var(--rd)' : months < 6 ? 'var(--a)' : 'var(--gn)';
-  const label = isInfinite ? '∞' : months < 1 ? `${Math.round(months * 30)}d` : months < 12 ? `${months.toFixed(1)}mo` : `${(months / 12).toFixed(1)}yr`;
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-      <svg width={128} height={72} viewBox="0 0 128 72">
-        {/* Track */}
-        <path d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`} fill="none" stroke="var(--bd)" strokeWidth={8} strokeLinecap="round" />
-        {/* Fill */}
-        {angle > 2 && (
-          <path d={`M ${cx - r} ${cy} A ${r} ${r} 0 ${angle > 90 ? 1 : 0} 1 ${end.x} ${end.y}`} fill="none" stroke={color} strokeWidth={8} strokeLinecap="round" />
-        )}
-      </svg>
-      <div style={{ marginTop: -28, textAlign: 'center' }}>
-        <div style={{ fontSize: 24, fontWeight: 700, color, lineHeight: 1 }}>{label}</div>
-        <div style={{ fontSize: 10, color: 'var(--stone)', marginTop: 2, letterSpacing: '0.05em', textTransform: 'uppercase' }}>runway</div>
-      </div>
-    </div>
-  );
+/** Change vs prior period. Green only when it moved the good way; otherwise quiet. */
+function Delta({ cur, prev, goodWhenUp }) {
+  if (!(prev > 0)) return null;
+  const pct = Math.round((cur - prev) / prev * 100);
+  const up = pct >= 0;
+  const good = up === goodWhenUp && pct !== 0;
+  return <span className={`delta ${good ? 'up' : ''}`}>{up ? '↑' : '↓'} {Math.abs(pct)}%</span>;
 }
 
-// Insight pill
-function InsightPill({ icon, label, value, color = 'var(--stone)', bg = 'var(--sand)' }) {
+function Insight({ colour, title, children }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px', background: bg, borderRadius: 8, border: '0.5px solid var(--bd)' }}>
-      <span style={{ fontSize: 14, flexShrink: 0 }}>{icon}</span>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 10, color: 'var(--stone)', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: 1 }}>{label}</div>
-        <div style={{ fontSize: 12.5, fontWeight: 500, color, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</div>
-      </div>
-    </div>
-  );
-}
-
-// Category bar row
-function CatRow({ label, value, max, col, pct: pctVal, delta }) {
-  return (
-    <div style={{ marginBottom: 10 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
-        <span style={{ fontSize: 12, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '60%' }}>{label}</span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          {delta != null && (
-            <span style={{ fontSize: 10, color: delta > 0 ? 'var(--rd)' : 'var(--gn)', fontWeight: 500 }}>
-              {delta > 0 ? '↑' : '↓'}{fmt(Math.abs(delta))}
-            </span>
-          )}
-          <span style={{ fontSize: 12, fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{fmt(value)}</span>
-        </div>
-      </div>
-      <div style={{ height: 4, background: 'var(--bd)', borderRadius: 2, overflow: 'hidden' }}>
-        <div style={{ height: 4, borderRadius: 2, background: col || 'var(--a)', width: `${pctVal}%`, transition: 'width 0.6s cubic-bezier(.4,0,.2,1)' }} />
-      </div>
-    </div>
-  );
-}
-
-// Account balance row
-function AcctRow({ account, balance }) {
-  const isCC  = account.type === 'credit_card';
-  const isPos = isCC ? balance <= 0 : balance >= 0;
-  const typeLabel = { checking: 'Cheque', savings: 'Savings', credit_card: 'Credit', investment: 'Invest', loan: 'Loan' }[account.type] || account.type;
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: '0.5px solid var(--bd)' }}>
-      <div style={{ width: 32, height: 32, borderRadius: 8, background: account.colour || '#888', opacity: 0.9, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <span style={{ fontSize: 11, color: '#fff', fontWeight: 600 }}>{(account.name || '?')[0].toUpperCase()}</span>
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 12.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{account.name}</div>
-        <div style={{ fontSize: 10, color: 'var(--stone)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{typeLabel}</div>
-      </div>
-      <div style={{ textAlign: 'right', flexShrink: 0 }}>
-        <div style={{ fontSize: 13, fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: isPos ? 'var(--gn)' : 'var(--rd)' }}>
-          {isCC && balance > 0 ? '−' : ''}{fmt(Math.abs(balance))}
-        </div>
-      </div>
+    <div className="ins-row">
+      <span className="dot" style={{ background: colour }} />
+      <div><b>{title}</b><span>{children}</span></div>
     </div>
   );
 }
@@ -210,21 +157,21 @@ function AcctRow({ account, balance }) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function Dashboard({ onNavigate }) {
-  const { txns: _t, catMap, rules: _r, payees: _p, accounts: _a, dateFrom, dateTo, budgets } = useApp();
-  const txns    = _t || [];
-  const rules   = _r || [];
-  const payees  = _p || [];
-  const accounts = _a || [];
+  const { txns: _t, catMap, rules: _r, accounts: _a, dateFrom, dateTo, budgets } = useApp();
+  const txns     = useMemo(() => _t || [], [_t]);
+  const rules    = _r || [];
+  const accounts = useMemo(() => _a || [], [_a]);
 
-  const ft = filterByDateRange(txns, dateFrom, dateTo);
+  const ft = useMemo(() => filterByDateRange(txns, dateFrom, dateTo), [txns, dateFrom, dateTo]);
 
   // Previous period (same length, immediately before)
-  const from    = new Date(dateFrom);
-  const to      = new Date(dateTo);
-  const daysDiff = Math.round((to - from) / 864e5);
-  const prevTo   = new Date(from - 864e5).toISOString().slice(0, 10);
-  const prevFrom = new Date(from - (daysDiff + 1) * 864e5).toISOString().slice(0, 10);
-  const prevFt   = filterByDateRange(txns, prevFrom, prevTo);
+  const prevFt = useMemo(() => {
+    const from = new Date(dateFrom);
+    const days = Math.round((new Date(dateTo) - from) / 864e5);
+    const prevTo   = new Date(from - 864e5).toISOString().slice(0, 10);
+    const prevFrom = new Date(from - (days + 1) * 864e5).toISOString().slice(0, 10);
+    return filterByDateRange(txns, prevFrom, prevTo);
+  }, [txns, dateFrom, dateTo]);
 
   // KPIs
   const income   = ft.filter(t => t.amt > 0).reduce((s, t) => s + t.amt, 0);
@@ -232,451 +179,343 @@ export function Dashboard({ onNavigate }) {
   const net      = income - expenses;
   const prevInc  = prevFt.filter(t => t.amt > 0).reduce((s, t) => s + t.amt, 0);
   const prevExp  = Math.abs(prevFt.filter(t => t.amt < 0).reduce((s, t) => s + t.amt, 0));
-  const savingsRate = income > 0 ? Math.round(((income - expenses) / income) * 100) : 0;
+  const savingsRate = income > 0 ? (net / income) * 100 : 0;
 
   const unallocated = ft.filter(t => !t.cat).length;
   const suggestions = runAutoCatRules(txns, rules).length;
+  const toReview    = unallocated + suggestions;
 
-  // Monthly data
-  const months = useMemo(() => getMonths(txns, 6), [txns]);
+  // Monthly cash flow
+  const months   = useMemo(() => getMonths(txns, 6), [txns]);
+  const chartMax = Math.max(...months.flatMap(m => [m.income, m.expenses]), 1);
 
-  // Category analysis
+  // Spending by category
   const byCat = useMemo(() => {
     const m = {};
     ft.forEach(t => {
       const c = catMap[t.cat];
       if (!c || c.t !== 'expense') return;
-      if (!m[c.id]) m[c.id] = { id: c.id, l: c.l, col: c.col, v: 0 };
+      if (!m[c.id]) m[c.id] = { id: c.id, l: c.l, v: 0 };
       m[c.id].v += Math.abs(t.amt);
     });
-    const prevM = {};
-    prevFt.forEach(t => {
-      const c = catMap[t.cat];
-      if (!c || c.t !== 'expense') return;
-      prevM[c.id] = (prevM[c.id] || 0) + Math.abs(t.amt);
-    });
-    return Object.values(m)
-      .sort((a, b) => b.v - a.v)
-      .slice(0, 6)
-      .map(x => ({ ...x, prev: prevM[x.id] || 0, delta: x.v - (prevM[x.id] || 0) }));
-  }, [ft, prevFt, catMap]);
+    return Object.values(m).sort((a, b) => b.v - a.v).slice(0, 6);
+  }, [ft, catMap]);
   const maxCat = byCat[0]?.v || 1;
 
-  // Payee analysis
+  // Top payees by size of flow
   const byPayee = useMemo(() => {
     const m = {};
     ft.forEach(t => {
       const key = t.payee_id || t.payee;
       if (!key) return;
-      const name = t.payee || '?';
-      if (!m[key]) m[key] = { name, v: 0 };
+      if (!m[key]) m[key] = { name: t.payee || '?', v: 0, n: 0, cats: {} };
       m[key].v += t.amt;
+      m[key].n += 1;
+      const c = catMap[t.cat]?.l;
+      if (c) m[key].cats[c] = (m[key].cats[c] || 0) + 1;
     });
-    return Object.values(m).sort((a, b) => b.v - a.v).slice(0, 5);
-  }, [ft]);
-  const maxPayeeAbs = Math.max(...byPayee.map(p => Math.abs(p.v)), 1);
+    return Object.values(m)
+      .map(p => ({ ...p, cat: Object.entries(p.cats).sort((a, b) => b[1] - a[1])[0]?.[0] }))
+      .sort((a, b) => Math.abs(b.v) - Math.abs(a.v))
+      .slice(0, 4);
+  }, [ft, catMap]);
 
-  // Spending velocity (daily rate this period vs last period)
-  const dailyRate     = expenses / Math.max(daysDiff, 1);
-  const prevDailyRate = prevExp  / Math.max(daysDiff, 1);
-  const velocityDelta = prevDailyRate > 0 ? ((dailyRate - prevDailyRate) / prevDailyRate) * 100 : 0;
+  const insights = useMemo(() => buildInsights(ft, catMap, prevFt), [ft, prevFt, catMap]);
 
-  // Insights
-  const insights = useMemo(() => buildInsights(ft, catMap, accounts, prevFt), [ft, prevFt, catMap, accounts]);
-
-  // Account balances
+  // Account balances (all-time, not period-filtered)
   const acctRows = useMemo(() => accounts.map(a => ({
     account: a,
     balance: (a.opening_balance || 0) + txns.filter(t => t.account_id === a.id).reduce((s, t) => s + t.amt, 0),
   })), [accounts, txns]);
+  const shownBalance = r => (isLiability(r.account) ? -Math.abs(r.balance) : r.balance);
+  const netWorth    = acctRows.reduce((s, r) => s + shownBalance(r), 0);
+  const totalLiquid = acctRows
+    .filter(r => r.account.type === 'checking' || r.account.type === 'savings')
+    .reduce((s, r) => s + r.balance, 0);
 
-  const totalLiquid   = acctRows.filter(r => r.account.type === 'checking' || r.account.type === 'savings').reduce((s, r) => s + r.balance, 0);
-  const totalCC       = acctRows.filter(r => r.account.type === 'credit_card').reduce((s, r) => s + r.balance, 0);
-  const netWorth      = acctRows.reduce((s, r) => {
-    if (r.account.type === 'credit_card' || r.account.type === 'loan') return s - Math.abs(r.balance);
-    return s + r.balance;
-  }, 0);
+  // Cash runway: liquid cash ÷ average monthly spend over the completed months shown
+  const pastSpend  = months.slice(0, -1).map(m => m.expenses).filter(v => v > 0);
+  const avgSpend   = pastSpend.length ? pastSpend.reduce((s, v) => s + v, 0) / pastSpend.length : months[months.length - 1].expenses;
+  const runway     = avgSpend > 0 ? totalLiquid / avgSpend : Infinity;
 
   // Recent transactions
-  const recent = [...ft].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+  const recent = useMemo(() => [...ft].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6), [ft]);
 
-  // Budget usage
+  // Budgets: this month's spend against each monthly target
   const budgetRows = useMemo(() => {
-    if (!budgets?.length) return [];
-    return budgets.slice(0, 4).map(b => {
-      const spent = ft.filter(t => catMap[t.cat]?.ac === b.category).reduce((s, t) => Math.abs(t.amt) + s, 0);
-      return { ...b, spent, pct: b.amount > 0 ? clamp(spent / b.amount * 100, 0, 100) : 0 };
-    }).filter(b => b.amount > 0);
-  }, [budgets, ft, catMap]);
+    const list = Array.isArray(budgets)
+      ? budgets.map(b => ({ id: b.id || b.category_id, catId: b.category_id, amount: Number(b.monthly_amount ?? b.amount) || 0 }))
+      : Object.entries(budgets || {}).map(([catId, amount]) => ({ id: catId, catId, amount: Number(amount) || 0 }));
+    const thisMonth = months[months.length - 1];
+    return list
+      .filter(b => b.amount > 0 && catMap[b.catId])
+      .map(b => {
+        const spent = Math.abs(thisMonth.txns.filter(t => t.cat === b.catId && t.amt < 0).reduce((s, t) => s + t.amt, 0));
+        return { ...b, name: catMap[b.catId].l, spent, pct: clamp(spent / b.amount * 100, 0, 100), over: spent > b.amount };
+      })
+      .sort((a, b) => b.spent / b.amount - a.spent / a.amount)
+      .slice(0, 4);
+  }, [budgets, months, catMap]);
 
-  const todayStr = new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' });
+  const todayStr = new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const whole = n => '$' + Math.round(Math.abs(n)).toLocaleString('en-AU');
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="dash">
 
-      {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', paddingBottom: 4 }}>
+      {/* ── Header ── */}
+      <div className="ph">
         <div>
-          <div style={{ fontSize: 11, color: 'var(--stone)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 3 }}>{todayStr}</div>
-          <h2 style={{ fontSize: 22, fontWeight: 700, margin: 0, lineHeight: 1 }}>Financial Overview</h2>
+          <div className="ph-eyebrow">{todayStr}</div>
+          <h2>Financial overview</h2>
         </div>
-        <div style={{ display: 'flex', gap: 6 }}>
-          {(unallocated + suggestions) > 0 && (
-            <button className="btn btn-a btn-sm" onClick={() => onNavigate('approve')} style={{ fontWeight: 500 }}>
-              ⚡ {unallocated + suggestions} to review
+        <div className="ph-actions">
+          {toReview > 0 && (
+            <button className="dbtn dbtn-attn" onClick={() => onNavigate('approve')}>
+              <span className="dot" style={{ background: 'var(--attn)' }} />{toReview} to review
             </button>
           )}
-          <button className="btn btn-sm" onClick={() => onNavigate('transactions')}>+ Transaction</button>
+          <button className="dbtn dbtn-primary" onClick={() => onNavigate('transactions')}>{Icon.plus}Transaction</button>
         </div>
       </div>
 
-      {/* ── KPI strip ──────────────────────────────────────────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
-        {[
-          {
-            label: 'Income', value: fmt(income),
-            sub: prevInc > 0 ? `${income >= prevInc ? '↑' : '↓'} ${Math.abs(Math.round((income - prevInc) / prevInc * 100))}% vs prior` : `${ft.filter(t => t.amt > 0).length} entries`,
-            color: 'var(--gn)', border: '0.5px solid rgba(59,109,17,0.3)',
-          },
-          {
-            label: 'Expenses', value: fmt(expenses),
-            sub: prevExp > 0 ? `${expenses >= prevExp ? '↑' : '↓'} ${Math.abs(Math.round((expenses - prevExp) / prevExp * 100))}% vs prior` : `${ft.filter(t => t.amt < 0).length} entries`,
-            color: expenses > income ? 'var(--rd)' : 'var(--ink)', border: expenses > income ? '0.5px solid rgba(163,45,45,0.3)' : '0.5px solid var(--bd)',
-          },
-          {
-            label: net >= 0 ? 'Surplus' : 'Deficit', value: fmt(Math.abs(net)),
-            sub: savingsRate >= 0 ? `${savingsRate}% savings rate` : `${Math.abs(savingsRate)}% over income`,
-            color: net >= 0 ? 'var(--gn)' : 'var(--rd)', border: net >= 0 ? '0.5px solid rgba(59,109,17,0.3)' : '0.5px solid rgba(163,45,45,0.3)',
-          },
-          {
-            label: 'Net worth', value: fmtAcct(netWorth),
-            sub: `${acctRows.length} account${acctRows.length !== 1 ? 's' : ''}`,
-            color: netWorth >= 0 ? 'var(--ink)' : 'var(--rd)', border: '0.5px solid var(--bd)',
-          },
-        ].map(({ label, value, sub, color, border }) => (
-          <div key={label} style={{ background: 'var(--sand2)', borderRadius: 10, padding: '14px 16px', border, position: 'relative', overflow: 'hidden' }}>
-            <div style={{ fontSize: 10, color: 'var(--stone)', letterSpacing: '0.07em', textTransform: 'uppercase', marginBottom: 6 }}>{label}</div>
-            <div style={{ fontSize: 22, fontWeight: 700, color, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.02em', lineHeight: 1 }}>{value}</div>
-            <div style={{ fontSize: 11, color: 'var(--stone)', marginTop: 5 }}>{sub}</div>
-          </div>
-        ))}
-      </div>
+      {/* ── KPIs ── */}
+      <section className="kpis">
+        <Kpi label="Income" value={fmt(income)}>
+          {prevInc > 0
+            ? <><Delta cur={income} prev={prevInc} goodWhenUp />vs prior period</>
+            : `${ft.filter(t => t.amt > 0).length} entries`}
+        </Kpi>
+        <Kpi label="Expenses" value={fmt(expenses)}>
+          {prevExp > 0
+            ? <><Delta cur={expenses} prev={prevExp} goodWhenUp={false} />vs prior period</>
+            : `${ft.filter(t => t.amt < 0).length} entries`}
+        </Kpi>
+        <Kpi label={net >= 0 ? 'Surplus' : 'Deficit'} value={money(net)} valueClass={net > 0.005 ? 'pos' : net < -0.005 ? 'neg' : ''}>
+          {income > 0 ? `${savingsRate.toFixed(1)}% savings rate` : 'No income this period'}
+        </Kpi>
+        <Kpi label="Net worth" value={money(netWorth)} valueClass={netWorth < -0.005 ? 'neg' : ''}>
+          {acctRows.length} account{acctRows.length !== 1 ? 's' : ''}
+        </Kpi>
+      </section>
 
-      {/* ── Row 2: Cashflow chart + Insights ───────────────────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 12 }}>
-
-        {/* Cashflow chart */}
-        <div className="card" style={{ overflow: 'hidden' }}>
-          <div className="ch" style={{ borderBottom: '0.5px solid var(--bd)' }}>
-            <h3>Cash flow — 6 months</h3>
-            <div style={{ display: 'flex', gap: 10, fontSize: 11, color: 'var(--stone)' }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <span style={{ width: 8, height: 8, borderRadius: 2, background: 'var(--gn)', display: 'inline-block' }} /> Income
-              </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <span style={{ width: 8, height: 8, borderRadius: 2, background: 'var(--a)', display: 'inline-block' }} /> Expenses
-              </span>
+      {/* ── Cash flow + runway/insights ── */}
+      <section className="row-cash">
+        <div className="card">
+          <div className="card-h">
+            <h3>Cash flow</h3>
+            <div className="legend">
+              <span><i style={{ background: 'var(--chart-in)' }} />Income</span>
+              <span><i style={{ background: 'var(--chart-out)' }} />Expenses</span>
             </div>
           </div>
-          <div style={{ padding: '16px 16px 8px' }}>
-            {/* Full chart */}
-            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', height: 180 }}>
-              {months.map((b, i) => {
-                const max = Math.max(...months.flatMap(m => [m.income, m.expenses]), 1);
-                const isCurrent = i === months.length - 1;
-                return (
-                  <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-                    <div style={{ width: '100%', display: 'flex', gap: 2, alignItems: 'flex-end', height: 160 }}>
-                      <div style={{ flex: 1, borderRadius: '3px 3px 0 0', background: 'var(--gn)', opacity: isCurrent ? 0.95 : 0.55, height: `${clamp(b.income / max, 0, 1) * 160}px`, minHeight: b.income > 0 ? 2 : 0, transition: 'height 0.5s ease' }} />
-                      <div style={{ flex: 1, borderRadius: '3px 3px 0 0', background: b.expenses > b.income ? 'var(--rd)' : 'var(--a)', opacity: isCurrent ? 0.9 : 0.5, height: `${clamp(b.expenses / max, 0, 1) * 160}px`, minHeight: b.expenses > 0 ? 2 : 0, transition: 'height 0.5s ease' }} />
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
-                      <span style={{ fontSize: 9.5, color: isCurrent ? 'var(--a2)' : 'var(--stone2)', fontWeight: isCurrent ? 600 : 400 }}>{b.label}</span>
-                      {isCurrent && <div style={{ width: 3, height: 3, borderRadius: '50%', background: 'var(--a)' }} />}
-                    </div>
-                  </div>
-                );
-              })}
+          <div className="card-b">
+            <div className="chart">
+              {months.map((m, i) => (
+                <div key={m.from} className={`m ${i === months.length - 1 ? 'now' : ''}`}
+                  title={`${m.label}: in ${fmt(m.income)}, out ${fmt(m.expenses)}`}>
+                  <div className="b in"  style={{ height: `${clamp(m.income / chartMax, 0, 1) * 100}%`, minHeight: m.income > 0 ? 2 : 0 }} />
+                  <div className="b out" style={{ height: `${clamp(m.expenses / chartMax, 0, 1) * 100}%`, minHeight: m.expenses > 0 ? 2 : 0 }} />
+                </div>
+              ))}
             </div>
-
-            {/* Net line summary */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 4, marginTop: 10, paddingTop: 10, borderTop: '0.5px solid var(--bd)' }}>
-              {months.map((b, i) => (
-                <div key={i} style={{ textAlign: 'center' }}>
-                  <div style={{ fontSize: 10, fontWeight: 500, color: b.net >= 0 ? 'var(--gn)' : 'var(--rd)', fontVariantNumeric: 'tabular-nums' }}>
-                    {b.net >= 0 ? '+' : '−'}{fmt(Math.abs(b.net)).replace('$', '')}
-                  </div>
-                  <div style={{ fontSize: 9, color: 'var(--stone2)' }}>net</div>
+            <div className="xlabels">
+              {months.map((m, i) => (
+                <div key={m.from} className={i === months.length - 1 ? 'now' : ''}>
+                  {m.label}
+                  <div className={`net ${m.net < -0.5 ? 'neg' : ''}`}>{moneyK(m.net)}</div>
                 </div>
               ))}
             </div>
           </div>
         </div>
 
-        {/* Insights panel */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-
-          {/* Runway */}
-          <div className="card" style={{ padding: '14px 16px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-              <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--stone)' }}>Runway</span>
-              <span style={{ fontSize: 11, color: 'var(--stone)' }}>{fmt(totalLiquid)} liquid</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <RunwayGauge months={insights.runway} liquid={totalLiquid} monthly={insights.monthlyExp} />
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 11, color: 'var(--stone)', marginBottom: 4 }}>Daily spend rate</div>
-                <div style={{ fontSize: 16, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{fmt(dailyRate)}<span style={{ fontSize: 11, fontWeight: 400, color: 'var(--stone)' }}>/day</span></div>
-                {Math.abs(velocityDelta) > 1 && (
-                  <div style={{ fontSize: 11, marginTop: 3, color: velocityDelta > 0 ? 'var(--rd)' : 'var(--gn)', fontWeight: 500 }}>
-                    {velocityDelta > 0 ? '↑' : '↓'} {Math.abs(Math.round(velocityDelta))}% vs prior period
+        <div className="stack">
+          <div className="card">
+            <div className="card-b" style={{ paddingTop: 20 }}>
+              <div className="kpi-l">Cash runway</div>
+              {isFinite(runway) ? (
+                <>
+                  <div className={`runway-v num ${runway < 3 ? 'neg' : ''}`}>
+                    {runway < 0 ? '0.0' : runway.toFixed(1)}<small>months</small>
                   </div>
-                )}
-                <div style={{ fontSize: 10, color: 'var(--stone)', marginTop: 6 }}>Monthly recurring: <strong>{fmt(insights.recurringCost)}</strong></div>
-              </div>
+                  <div className="kpi-s">At the average spend of {fmt(avgSpend)} a month</div>
+                </>
+              ) : (
+                <>
+                  <div className="runway-v num">—</div>
+                  <div className="kpi-s">No spending recorded in the last six months</div>
+                </>
+              )}
             </div>
           </div>
-
-          {/* Smart insights */}
-          <div className="card" style={{ padding: '12px 16px' }}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--stone)', marginBottom: 10 }}>Insights</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div className="card" style={{ flex: 1 }}>
+            <div className="card-h"><h3>Insights</h3></div>
+            <div className="card-b ins">
               {insights.runaway && (
-                <InsightPill icon="📈" label="Fastest growing"
-                  value={`${insights.runaway.l}: +${fmt(insights.runaway.delta)} vs prior`}
-                  color="var(--rd)" bg="var(--rdb)" />
+                <Insight colour="var(--a)" title={`${insights.runaway.l} up ${insights.runaway.pct}%`}>
+                  Fastest growing category vs prior period
+                </Insight>
               )}
               {insights.biggest && (
-                <InsightPill icon="💸" label="Largest expense"
-                  value={`${insights.biggest.payee || insights.biggest.desc} — ${fmt(Math.abs(insights.biggest.amt))}`}
-                  color="var(--a2)" />
+                <Insight colour="var(--stone)" title={`${insights.biggest.payee || insights.biggest.desc} — ${fmt(insights.biggest.amt)}`}>
+                  Largest single expense this period
+                </Insight>
               )}
               {insights.unusual && (
-                <InsightPill icon="⚠️" label="Unusual spend"
-                  value={`${insights.unusual.payee || insights.unusual.desc} (${fmt(Math.abs(insights.unusual.amt))})`}
-                  color="var(--a2)" bg="var(--al)" />
+                <Insight colour="var(--attn)" title={`Unusual spend at ${insights.unusual.payee || insights.unusual.desc}`}>
+                  {fmt(insights.unusual.amt)} on {shortDate(insights.unusual.date)}, about {Math.round(insights.unusual.ratio)}× your usual
+                </Insight>
               )}
-              {savingsRate >= 20 && (
-                <InsightPill icon="✅" label="Savings rate"
-                  value={`${savingsRate}% — on track`}
-                  color="var(--gn)" bg="var(--gnb)" />
+              {income > 0 && savingsRate >= 20 && (
+                <Insight colour="var(--pos)" title={`Savings rate ${savingsRate.toFixed(1)}%`}>On track this period</Insight>
               )}
-              {savingsRate < 0 && (
-                <InsightPill icon="⚠️" label="Overspending"
-                  value={`Expenses exceed income by ${fmt(expenses - income)}`}
-                  color="var(--rd)" bg="var(--rdb)" />
+              {net < -0.005 && (
+                <Insight colour="var(--neg)" title="Spending exceeds income">By {fmt(net)} this period</Insight>
               )}
-              {!insights.runaway && !insights.biggest && savingsRate >= 0 && savingsRate < 20 && (
-                <InsightPill icon="💡" label="Tip"
-                  value="Assign more transactions to see spending insights" />
+              {!insights.runaway && !insights.biggest && !insights.unusual && (
+                <Insight colour="var(--stone)" title="Nothing to flag yet">Categorise more transactions to see spending insights</Insight>
               )}
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* ── Row 3: Categories + Accounts + Recurring ────────────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 260px 260px', gap: 12 }}>
-
-        {/* Spending by category */}
+      {/* ── Spending + accounts ── */}
+      <section className="row-2">
         <div className="card">
-          <div className="ch" style={{ borderBottom: '0.5px solid var(--bd)' }}>
-            <h3>Spending breakdown</h3>
-            <button className="btn btn-sm" onClick={() => onNavigate('pl')}>P&L →</button>
-          </div>
-          <div style={{ padding: '14px 16px' }}>
-            {byCat.length === 0 && (
-              <p style={{ fontSize: 12, color: 'var(--stone)' }}>No categorised expenses in this period.</p>
-            )}
-            {byCat.map(c => (
-              <CatRow key={c.id} label={c.l} value={c.v} max={maxCat} col={c.col}
-                pct={Math.round(c.v / maxCat * 100)} delta={c.delta} />
+          <div className="card-h"><h3>Spending breakdown</h3><button className="link" onClick={() => onNavigate('pl')}>Profit &amp; loss →</button></div>
+          <div className="card-b">
+            {byCat.length === 0 && <p className="empty">No categorised expenses in this period.</p>}
+            {byCat.map((c, i) => (
+              <div key={c.id} className="cat">
+                <span title={c.l}>{c.l}</span>
+                <div className={`bar ${i === 0 ? 'top' : ''}`}><i style={{ width: `${Math.max(c.v / maxCat * 100, 1)}%` }} /></div>
+                <span className="v">{fmt(c.v)}</span>
+              </div>
             ))}
-            {byCat.length > 0 && (
-              <div style={{ paddingTop: 8, borderTop: '0.5px solid var(--bd)', display: 'flex', justifyContent: 'space-between', fontSize: 12, marginTop: 2 }}>
-                <span style={{ color: 'var(--stone)' }}>Total expenses</span>
-                <span style={{ fontWeight: 600, color: 'var(--rd)' }}>{fmt(expenses)}</span>
-              </div>
-            )}
           </div>
         </div>
 
-        {/* Accounts */}
         <div className="card">
-          <div className="ch" style={{ borderBottom: '0.5px solid var(--bd)' }}>
-            <h3>Accounts</h3>
-            <button className="btn btn-sm" onClick={() => onNavigate('accounts')}>Manage</button>
-          </div>
-          <div style={{ padding: '6px 16px 12px' }}>
-            {acctRows.length === 0 && <p style={{ fontSize: 12, color: 'var(--stone)', marginTop: 8 }}>No accounts linked.</p>}
-            {acctRows.map(r => <AcctRow key={r.account.id} {...r} />)}
-            {acctRows.length > 0 && (
-              <div style={{ marginTop: 12, paddingTop: 10, borderTop: '0.5px solid var(--bd)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
-                  <span style={{ color: 'var(--stone)' }}>Net worth</span>
-                  <span style={{ fontWeight: 600, color: netWorth >= 0 ? 'var(--gn)' : 'var(--rd)' }}>{fmtAcct(netWorth)}</span>
+          <div className="card-h"><h3>Accounts</h3><button className="link" onClick={() => onNavigate('accounts')}>Manage</button></div>
+          <div className="card-b">
+            {acctRows.length === 0 && <p className="empty">No accounts linked.</p>}
+            {acctRows.map(r => {
+              const bal = shownBalance(r);
+              return (
+                <div key={r.account.id} className="li">
+                  <span className="dot" style={{ background: r.account.colour || 'var(--stone)' }} />
+                  <div className="grow">
+                    {r.account.name}
+                    <div className="sub">{TYPE_LABEL[r.account.type] || r.account.type}</div>
+                  </div>
+                  <span className={`v num ${bal < -0.005 ? 'neg' : ''}`}>{money(bal)}</span>
                 </div>
-                {totalCC < 0 && (
-                  <div style={{ fontSize: 11, color: 'var(--stone)' }}>Credit owed: <span style={{ color: 'var(--rd)', fontWeight: 500 }}>{fmt(Math.abs(totalCC))}</span></div>
-                )}
+              );
+            })}
+            {acctRows.length > 0 && (
+              <div className="acct-total"><span>Net worth</span><span className={`num ${netWorth < -0.005 ? 'neg' : ''}`}>{money(netWorth)}</span></div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* ── Recurring + payees ── */}
+      <section className="row-2">
+        <div className="card">
+          <div className="card-h">
+            <h3>Recurring</h3>
+            {insights.recurringCost > 0 && <span className="muted num" style={{ fontSize: 13 }}>{fmt(insights.recurringCost)} / month</span>}
+          </div>
+          <div className="card-b">
+            {insights.recurring.length === 0 && <p className="empty">No recurring payments detected in this period.</p>}
+            {insights.recurring.slice(0, 4).map(r => (
+              <div key={(r.payee || r.desc) + r.last} className="li">
+                <div className="grow">
+                  {r.payee || r.desc}
+                  <div className="sub">Seen in {r.months.size} months · last {shortDate(r.last)}</div>
+                </div>
+                <span className="v num">{fmt(r.monthly)}</span>
               </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card-h"><h3>Top payees</h3><button className="link" onClick={() => onNavigate('payees')}>Report</button></div>
+          <div className="card-b">
+            {byPayee.length === 0 && <p className="empty">No payees in this period.</p>}
+            {byPayee.map(p => (
+              <div key={p.name} className="li">
+                <div className="grow">
+                  {p.name}
+                  <div className="sub">{p.cat ? `${p.cat} · ` : ''}{p.n} payment{p.n !== 1 ? 's' : ''}</div>
+                </div>
+                <span className={`v num ${p.v > 0.005 ? 'pos' : ''}`}>{money(p.v, { plus: true })}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── Recent + budgets/quick actions ── */}
+      <section className="row-recent">
+        <div className="card">
+          <div className="card-h"><h3>Recent transactions</h3><button className="link" onClick={() => onNavigate('transactions')}>View all</button></div>
+          <div style={{ paddingTop: 12 }}>
+            {recent.length === 0 ? (
+              <div className="card-b" style={{ paddingTop: 0 }}><p className="empty">No transactions in the selected period.</p></div>
+            ) : (
+              <table className="tbl">
+                <colgroup><col style={{ width: 92 }} /><col /><col className="hide-sm" style={{ width: 170 }} /><col style={{ width: 130 }} /></colgroup>
+                <tbody>
+                  {recent.map(t => {
+                    const c = catMap[t.cat];
+                    return (
+                      <tr key={t.id}>
+                        <td className="muted num">{shortDate(t.date)}</td>
+                        <td className="desc" title={t.desc}>{t.desc || t.payee}</td>
+                        <td className="hide-sm">
+                          {c ? <span className="pill" title={c.l}>{c.l}</span> : <span className="pill attn">Uncategorised</span>}
+                        </td>
+                        <td className={`r num ${t.amt > 0 ? 'pos' : ''}`}>{money(t.amt, { plus: true })}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             )}
           </div>
         </div>
 
-        {/* Recurring + top payees */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div className="card" style={{ flex: 1 }}>
-            <div className="ch" style={{ borderBottom: '0.5px solid var(--bd)' }}>
-              <h3>Recurring</h3>
-              <span style={{ fontSize: 11, color: 'var(--stone)' }}>{insights.recurring.length} detected</span>
-            </div>
-            <div style={{ padding: '8px 16px 12px' }}>
-              {insights.recurring.length === 0 && <p style={{ fontSize: 12, color: 'var(--stone)', marginTop: 6 }}>No recurring patterns found.</p>}
-              {insights.recurring.slice(0, 5).map((r, i) => (
-                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 0', borderBottom: '0.5px solid var(--bd)' }}>
-                  <span style={{ fontSize: 12, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '60%' }}>
-                    {r.payee || r.desc}
-                  </span>
-                  <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--rd)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
-                    −{fmt(Math.abs(r.total / r.months.size))}/mo
-                  </span>
+        <div className="stack">
+          <div className="card">
+            <div className="card-h"><h3>Budget tracker</h3><button className="link" onClick={() => onNavigate('budgets')}>Manage</button></div>
+            <div className="card-b">
+              {budgetRows.length === 0 && <p className="empty">No monthly budgets set yet.</p>}
+              {budgetRows.map(b => (
+                <div key={b.id} className="bud">
+                  <div className="bud-h">
+                    <span>{b.name}</span>
+                    <span className={`num ${b.over ? 'neg' : ''}`}>{whole(b.spent)} of {whole(b.amount)}</span>
+                  </div>
+                  <div className={`bar ${b.over ? 'over' : ''}`}><i style={{ width: `${b.pct}%` }} /></div>
                 </div>
               ))}
-              {insights.recurringCost > 0 && (
-                <div style={{ marginTop: 8, display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600 }}>
-                  <span>Total/month</span>
-                  <span className="vn">−{fmt(insights.recurringCost)}</span>
-                </div>
-              )}
             </div>
           </div>
-
-          {/* Top payees mini */}
-          {byPayee.length > 0 && (
-            <div className="card">
-              <div className="ch" style={{ borderBottom: '0.5px solid var(--bd)' }}>
-                <h3>Top payees</h3>
-                <button className="btn btn-sm" onClick={() => onNavigate('payees')}>Report</button>
-              </div>
-              <div style={{ padding: '8px 14px 10px' }}>
-                {byPayee.slice(0, 4).map(p => (
-                  <div key={p.name} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0' }}>
-                    <PayeeAvatar name={p.name} payeesList={payees} size="sm" />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 100 }}>{p.name}</span>
-                        <span className={p.v >= 0 ? 'vp' : 'vn'} style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 500, fontSize: 12 }}>{p.v >= 0 ? '+' : ''}{fmt(p.v)}</span>
-                      </div>
-                      <div style={{ height: 2, background: 'var(--bd)', borderRadius: 1, marginTop: 3 }}>
-                        <div style={{ height: 2, borderRadius: 1, background: p.v < 0 ? 'var(--a)' : 'var(--gn)', width: `${Math.round(Math.abs(p.v) / maxPayeeAbs * 100)}%` }} />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* ── Row 4: Recent transactions + Budgets ────────────────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 280px', gap: 12 }}>
-
-        {/* Recent transactions */}
-        <div className="card">
-          <div className="ch" style={{ borderBottom: '0.5px solid var(--bd)' }}>
-            <h3>Recent transactions</h3>
-            <button className="btn btn-sm" onClick={() => onNavigate('transactions')}>View all</button>
-          </div>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ background: 'var(--sand)' }}>
-                {['Date', 'Description', 'Payee', 'Category', 'Amount'].map((h, i) => (
-                  <th key={h} style={{ padding: '6px 12px', fontSize: 10, fontWeight: 600, color: 'var(--stone)', textAlign: i > 2 ? 'right' : 'left', textTransform: 'uppercase', letterSpacing: '0.05em', borderBottom: '0.5px solid var(--bd)' }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {recent.map(t => {
-                const c = catMap[t.cat];
-                return (
-                  <tr key={t.id} style={{ borderBottom: '0.5px solid var(--bd)' }}
-                    onMouseEnter={e => e.currentTarget.style.background = 'var(--al)'}
-                    onMouseLeave={e => e.currentTarget.style.background = ''}>
-                    <td style={{ padding: '7px 12px', fontSize: 11.5, color: 'var(--stone)', whiteSpace: 'nowrap' }}>{t.date}</td>
-                    <td style={{ padding: '7px 12px', fontSize: 12, maxWidth: 180 }}>
-                      <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.desc}</div>
-                    </td>
-                    <td style={{ padding: '7px 12px', fontSize: 12, color: 'var(--stone)', maxWidth: 100 }}>
-                      <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.payee || '—'}</div>
-                    </td>
-                    <td style={{ padding: '7px 12px', fontSize: 11 }}>
-                      {c ? (
-                        <span style={{ background: `${c.col}22`, color: c.col, padding: '2px 7px', borderRadius: 4, fontWeight: 500, whiteSpace: 'nowrap' }}>{c.l}</span>
-                      ) : (
-                        <span style={{ background: 'var(--al)', color: 'var(--a2)', padding: '2px 7px', borderRadius: 4, fontSize: 10, fontWeight: 500 }}>Unassigned</span>
-                      )}
-                    </td>
-                    <td style={{ padding: '7px 12px', fontSize: 12.5, fontWeight: 600, textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }} className={t.amt >= 0 ? 'vp' : 'vn'}>
-                      {t.amt >= 0 ? '+' : ''}{fmt(t.amt)}
-                    </td>
-                  </tr>
-                );
-              })}
-              {recent.length === 0 && (
-                <tr><td colSpan={5} style={{ padding: '24px 12px', textAlign: 'center', fontSize: 12, color: 'var(--stone)' }}>No transactions in selected period.</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Budget tracker + Quick actions */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {budgetRows.length > 0 && (
-            <div className="card">
-              <div className="ch" style={{ borderBottom: '0.5px solid var(--bd)' }}>
-                <h3>Budget tracker</h3>
-                <button className="btn btn-sm" onClick={() => onNavigate('budgets')}>Manage</button>
-              </div>
-              <div style={{ padding: '12px 16px' }}>
-                {budgetRows.map(b => (
-                  <div key={b.id} style={{ marginBottom: 10 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
-                      <span>{b.category}</span>
-                      <span style={{ fontVariantNumeric: 'tabular-nums', color: b.pct > 90 ? 'var(--rd)' : 'var(--stone)' }}>{fmt(b.spent)} / {fmt(b.amount)}</span>
-                    </div>
-                    <div style={{ height: 5, background: 'var(--bd)', borderRadius: 3, overflow: 'hidden' }}>
-                      <div style={{ height: 5, borderRadius: 3, background: b.pct > 90 ? 'var(--rd)' : b.pct > 70 ? 'var(--a)' : 'var(--gn)', width: `${b.pct}%`, transition: 'width 0.6s ease' }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
           <div className="card">
-            <div className="ch" style={{ borderBottom: '0.5px solid var(--bd)' }}><h3>Quick actions</h3></div>
-            <div style={{ padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <button className="btn" style={{ textAlign: 'left', justifyContent: 'flex-start' }} onClick={() => onNavigate('import')}>
-                <span style={{ marginRight: 8 }}>📥</span> Import bank statement
-              </button>
-              <button className="btn" style={{ textAlign: 'left' }} onClick={() => onNavigate('transactions')}>
-                <span style={{ marginRight: 8 }}>+</span> Add transaction
-              </button>
-              <button className="btn" style={{ textAlign: 'left' }} onClick={() => onNavigate('accounts')}>
-                <span style={{ marginRight: 8 }}>🏦</span> Manage accounts
-              </button>
-              <button className="btn" style={{ textAlign: 'left' }} onClick={() => onNavigate('pl')}>
-                <span style={{ marginRight: 8 }}>📊</span> Profit & Loss report
-              </button>
-              <button className="btn" style={{ textAlign: 'left' }} onClick={() => onNavigate('tax')}>
-                <span style={{ marginRight: 8 }}>🧾</span> Tax tracker
-              </button>
+            <div className="card-h"><h3>Quick actions</h3></div>
+            <div className="card-b qa">
+              <button className="dbtn" onClick={() => onNavigate('import')}>Import statement</button>
+              <button className="dbtn" onClick={() => onNavigate('approve')}>Categorise</button>
+              <button className="dbtn" onClick={() => onNavigate('accounts')}>Bank accounts</button>
+              <button className="dbtn" onClick={() => onNavigate('pl')}>Profit &amp; loss</button>
             </div>
           </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

@@ -304,7 +304,7 @@ export function BankAccounts({ onNavigate, onSandboxReview }) {
     <div>
       {/* Pending import banner */}
       {hasPendingImport && (
-        <div style={{ marginBottom:14, padding:'12px 16px', background:'rgba(99,102,241,0.1)', borderRadius:'var(--rr)', border:'0.5px solid rgba(99,102,241,0.3)', display:'flex', alignItems:'center', justifyContent:'space-between', gap:12 }}>
+        <div style={{ marginBottom:14, padding:'12px 16px', background:'var(--al)', borderRadius:'var(--rr)', border:'0.5px solid rgba(var(--a-rgb),0.3)', display:'flex', alignItems:'center', justifyContent:'space-between', gap:12 }}>
           <div>
             <div style={{ fontSize:13, fontWeight:600, color:'var(--a2)', marginBottom:2 }}>📥 Pending import</div>
             <div style={{ fontSize:12, color:'var(--stone2)' }}>You have bank transactions waiting for review. Complete the import before syncing again.</div>

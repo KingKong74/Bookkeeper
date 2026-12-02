@@ -38,7 +38,7 @@ export function Reconciliation() {
         <div className="ch"><h3>Reconciliation status</h3></div>
         <div style={{ padding: '12px 14px' }}>
           <div style={{ height: 6, background: 'var(--sand3)', borderRadius: 3, marginBottom: 10 }}>
-            <div style={{ height: 6, borderRadius: 3, background: pct === 100 ? '#3B6D11' : '#BA7517', width: `${pct}%`, transition: 'width 0.4s' }} />
+            <div style={{ height: 6, borderRadius: 3, background: pct === 100 ? 'var(--gn)' : 'var(--a)', width: `${pct}%`, transition: 'width 0.4s' }} />
           </div>
           <p style={{ fontSize: 12, color: 'var(--stone2)' }}>
             {pct === 100 ? 'All transactions reconciled.' : `${total - matched} transaction(s) need allocation.`}
@@ -60,8 +60,8 @@ export function Reconciliation() {
                   <td>
                     <span style={{
                       fontSize: 11, padding: '2px 9px', borderRadius: 99, fontWeight: 500,
-                      background: c ? '#EAF3DE' : '#FAEEDA',
-                      color:      c ? '#27500A' : '#633806',
+                      background: c ? 'var(--gnb)' : 'var(--attn-soft)',
+                      color:      c ? 'var(--gn)' : 'var(--attn)',
                     }}>
                       {c ? 'Matched' : 'Unmatched'}
                     </span>

@@ -18,52 +18,65 @@
    1. DESIGN TOKENS
    ═══════════════════════════════════════════════════════════════ */
 :root {
-  /* Warm neutrals — light mode */
-  --sand:  #F5F1EB;   /* page bg */
-  --sand2: #EDE8E0;   /* card / elevated bg */
-  --sand3: #E0D9CE;   /* input bg */
-  --sand4: #C8BFB0;   /* subtle fills */
+  /* Warm neutrals — light mode (amber palette, calm refresh) */
+  --sand:  #FAF9F7;   /* page bg */
+  --sand2: #F4F2EE;   /* hover / elevated bg */
+  --sand3: #ECE9E4;   /* input / sunken bg */
+  --sand4: #D8D3CB;   /* subtle fills */
 
   /* Text */
-  --stone:  #7A7168;  /* muted labels */
-  --stone2: #4A433C;  /* secondary text */
-  --ink:    #2A2420;  /* primary text */
+  --stone:  #7D766E;  /* muted labels */
+  --stone2: #57514A;  /* secondary text */
+  --ink:    #1C1917;  /* primary text */
 
   /* Amber accent */
-  --a:  #BA7517;
-  --al: #FAEEDA;
-  --ab: #FDF6EC;
-  --a2: #854F0B;
-  --a-rgb:   186, 117, 23;  /* accent as r,g,b for rgba() tints */
-  --a-hover: #9C6213;
-  --a-on:    #FDF6EC;       /* text on solid accent */
-  --a-tx:    #FAEEDA;       /* accent text on the dark sidebar */
+  --a:  #B4690E;
+  --al: #FBEFDC;
+  --ab: #FDF8F0;
+  --a2: #8A4E08;
+  --a-rgb:   180, 105, 14;  /* accent as r,g,b for rgba() tints */
+  --a-hover: #9A5A0B;
+  --a-on:    #FFFFFF;       /* text on solid accent */
+  --a-tx:    #F3C987;       /* accent text on the dark sidebar */
   --a-tx2:   #FAEEDA;
 
   /* Sidebar (dark in both modes) */
-  --sb-bg: #1A1714;
+  --sb-bg: #1C1917;
 
   /* Semantic colours */
-  --gn:  #3B6D11;
-  --gnb: #EAF3DE;
-  --rd:  #A32D2D;
-  --rdb: #FCEBEB;
+  --gn:  #2F7A34;
+  --gnb: #EDF7EE;
+  --rd:  #B42318;
+  --rdb: #FEF3F2;
 
-  /* Borders */
-  --bd:  rgba(100, 90, 80, 0.24);
-  --bd2: rgba(100, 90, 80, 0.36);
+  /* Meaning (design tokens) — money in, real problems, needs attention */
+  --pos:       var(--gn);
+  --pos-soft:  var(--gnb);
+  --neg:       var(--rd);
+  --neg-soft:  var(--rdb);
+  --attn:      #C2410C;
+  --attn-soft: #FFF1EA;
+
+  /* Charts — income is the accent, expenses neutral */
+  --chart-in:  var(--a);
+  --chart-out: #D3CEC6;
+  --chart-muted: 0.45;
+
+  /* Borders — hairlines */
+  --bd:  rgba(68, 56, 44, 0.13);
+  --bd2: rgba(68, 56, 44, 0.22);
 
   /* Radii */
   --rr: 8px;
   --rl: 12px;
 
   /* Typography */
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Helvetica, Arial, sans-serif;
 
   /* Semantic background tokens */
-  --bg-card:     #FDFAF6;
+  --bg-card:     #FFFFFF;
   --bg-row-done: rgba(var(--a-rgb), 0.06);
-  --bg-row-todo: #FDFAF6;
+  --bg-row-todo: #FFFFFF;
 }
 
 /* ═══════════════════════════════════════════════════════════════

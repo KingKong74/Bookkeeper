@@ -4,32 +4,35 @@
 
 /* ── Amber dark — warm charcoal with amber accent ── */
 [data-theme="dark"][data-palette="amber"] {
-  --sand:  #131210;
-  --sand2: #1A1917;
-  --sand3: #22201D;
-  --sand4: #2A2723;
-  --sb-bg: #0F0E0D;
-  --stone:  #8A8277;
-  --stone2: #B3ABA0;
-  --ink:    #EDE8E1;
-  --a:  #BA7517;
-  --a-rgb: 186,117,23;
-  --a-hover: #CC8424;
+  --sand:  #100F0E;
+  --sand2: #181715;
+  --sand3: #201E1B;
+  --sand4: #2B2825;
+  --sb-bg: #0C0B0A;
+  --stone:  #857D73;
+  --stone2: #B0A89D;
+  --ink:    #EEEAE4;
+  --a:  #E0A043;
+  --a-rgb: 224,160,67;
+  --a-hover: #EBB15A;
   --a-on: #1A1208;
-  --a-tx: #E2A048;
-  --a-tx2: #F0C989;
-  --al: rgba(186,117,23,0.14);
-  --ab: rgba(186,117,23,0.08);
-  --a2: #E2A048;
-  --gn:  #7CC08A;
-  --gnb: rgba(124,192,138,0.12);
-  --rd:  #E58A7E;
-  --rdb: rgba(229,138,126,0.12);
-  --bd:  rgba(236,226,212,0.08);
+  --a-tx: #EDB866;
+  --a-tx2: #F5D3A0;
+  --al: rgba(224,160,67,0.14);
+  --ab: rgba(224,160,67,0.07);
+  --a2: #EDB866;
+  --gn:  #6FCB87;
+  --gnb: rgba(111,203,135,0.12);
+  --rd:  #F2877A;
+  --rdb: rgba(242,135,122,0.12);
+  --attn:      #FB923C;
+  --attn-soft: rgba(251,146,60,0.12);
+  --chart-out: #423E39;
+  --bd:  rgba(236,226,212,0.09);
   --bd2: rgba(236,226,212,0.16);
-  --bg-card:     #1A1917;
-  --bg-row-done: rgba(186,117,23,0.05);
-  --bg-row-todo: #1A1917;
+  --bg-card:     #181715;
+  --bg-row-done: rgba(224,160,67,0.05);
+  --bg-row-todo: #181715;
 }
 
 /* ── Indigo light — cool neutrals with indigo accent ── */
@@ -56,6 +59,9 @@
   --bg-card:     #FCFCFF;
   --bg-row-done: rgba(79,70,229,0.05);
   --bg-row-todo: #FCFCFF;
+  --attn:      #B54708;
+  --attn-soft: #FFF6E8;
+  --chart-out: #C4C4CC;
 }
 [data-theme="light"][data-palette="indigo"] .sb-name { color: #EEF0FA; }
 [data-theme="light"][data-palette="indigo"] .coa-expense { background: var(--al); color: var(--a2); }

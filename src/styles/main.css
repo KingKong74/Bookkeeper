@@ -10,6 +10,7 @@
  *   layout.css     — Main panel, topbar
  *   components.css — Buttons, cards, modals, tables, pills
  *   views.css      — View-specific (transactions, reports, etc.)
+ *   dashboard.css  — Dashboard (calm & minimal refresh)
  */
 
 @import './tokens.css';
@@ -19,3 +20,4 @@
 @import './layout.css';
 @import './components.css';
 @import './views.css';
+@import './dashboard.css';

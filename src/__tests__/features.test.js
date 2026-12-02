@@ -115,7 +115,7 @@ describe('Reports', () => {
 describe('Dashboard', () => {
   const f = ['views/Dashboard.jsx'];
   it('cashflow bars',          () => expect(has(f,'SparkBars') || has(f,'getMonths')).toBe(true));
-  it('runway gauge',           () => expect(has(f,'RunwayGauge')).toBe(true));
+  it('cash runway',            () => expect(has(f,'Cash runway')).toBe(true));
   it('insights builder',       () => expect(has(f,'buildInsights')).toBe(true));
   it('recurring detection',    () => expect(has(f,'recurring')).toBe(true));
 });

@@ -11,7 +11,7 @@ import { getOrgAuditLog, describeChange, formatAuditDate } from '../../lib/audit
 
 const ACTION_COLOURS = {
   created:          { bg:'var(--gnb)', color:'var(--gn)', icon:'✚' },
-  imported:         { bg:'rgba(99,102,241,0.12)', color:'var(--a2)', icon:'↓' },
+  imported:         { bg:'rgba(var(--a-rgb),0.12)', color:'var(--a2)', icon:'↓' },
   updated:          { bg:'var(--al)', color:'var(--a2)', icon:'✎' },
   deleted:          { bg:'var(--rdb)', color:'var(--rd)', icon:'🗑' },
   category_changed: { bg:'var(--al)', color:'var(--a2)', icon:'⬡' },

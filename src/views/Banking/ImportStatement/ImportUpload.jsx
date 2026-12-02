@@ -62,7 +62,7 @@ export function ImportUpload({ accounts, selectedAccount, setSelectedAccount, on
           <div
             style={{ border: '1.5px dashed var(--sand4)', borderRadius: 'var(--rl)', padding: '48px 20px', textAlign: 'center', cursor: 'pointer', transition: 'all 0.15s' }}
             onClick={() => document.getElementById('import-file-in').click()}
-            onDragOver={e => { e.preventDefault(); e.currentTarget.style.borderColor = '#BA7517'; e.currentTarget.style.background = 'var(--al)'; }}
+            onDragOver={e => { e.preventDefault(); e.currentTarget.style.borderColor = 'var(--a)'; e.currentTarget.style.background = 'var(--al)'; }}
             onDragLeave={e => { e.currentTarget.style.borderColor = ''; e.currentTarget.style.background = ''; }}
             onDrop={handleDrop}
           >

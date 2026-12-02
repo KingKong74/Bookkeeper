@@ -28,7 +28,7 @@ import { applyTheme } from './utils/theme';
 
 const VIEW_TITLES = {
   dashboard:'Dashboard', transactions:'Transactions', approve:'Auto-categorise',
-  import:'Import statement', reconcile:'Reconciliation', journals:'Journals',
+  import:'Import statement', accounts:'Bank accounts', reconcile:'Reconciliation', journals:'Journals',
   coa:'Chart of accounts', categories:'Categories', rules:'Auto-cat rules',
   budgets:'Budgets', tax:'Tax tracker', trial:'Trial balance',
   pl:'Profit & loss', balance:'Balance sheet', payees:'Payee report', auditlog:'Audit trail', settings:'Settings',
