@@ -47,13 +47,13 @@ export function ProfitAndLoss() {
       <div>
         <PeriodBar/>
         <div className="metrics">
-          <MetricCard label="Total income" value={fmtReport(totalIncome)} valueClass={totalIncome>=0?'vp':'vn'}/>
-          <MetricCard label="Total expenses" value={fmtReport(totalExpense)} valueClass={totalExpense>=0?'vn':'vp'}/>
-          <MetricCard label="Net profit / (loss)" value={fmtReport(netProfit)} valueClass={netProfit>=0?'vp':'vn'}/>
-          <MetricCard label="Expense ratio" value={`${totalIncome>0?Math.round(Math.abs(totalExpense)/totalIncome*100):0}%`} valueClass="va"/>
+          <MetricCard label="Total income" value={fmtReport(totalIncome)} valueClass={mono ? '' : (totalIncome>=0?'vp':'vn')}/>
+          <MetricCard label="Total expenses" value={fmtReport(totalExpense)} valueClass={mono ? '' : (totalExpense>=0?'vn':'vp')}/>
+          <MetricCard label="Net profit / (loss)" value={fmtReport(netProfit)} valueClass={mono ? '' : (netProfit>=0?'vp':'vn')}/>
+          <MetricCard label="Expense ratio" value={`${totalIncome>0?Math.round(Math.abs(totalExpense)/totalIncome*100):0}%`} valueClass={mono ? '' : 'va'}/>
         </div>
         <div style={{ display:'flex', justifyContent:'flex-end', padding:'4px 12px 0', gap:6 }}>
-          <button onClick={() => setMono(m => !m)} style={{ fontSize:11, padding:'3px 10px', borderRadius:'var(--rr)', border:'0.5px solid var(--bd2)', background: mono ? 'var(--sand3)' : 'transparent', color:'var(--stone2)', cursor:'pointer', fontFamily:'var(--font-sans)' }}>
+          <button aria-pressed={mono} onClick={() => setMono(m => !m)} style={{ fontSize:11, padding:'3px 10px', borderRadius:'var(--rr)', border:'0.5px solid var(--bd2)', background: mono ? 'var(--sand3)' : 'transparent', color:'var(--stone2)', cursor:'pointer', fontFamily:'var(--font-sans)' }}>
             {mono ? '◑ Colour off' : '◐ Colour on'}
           </button>
         </div>
@@ -66,7 +66,7 @@ export function ProfitAndLoss() {
             <div style={{ height:8 }}/><StHead>Expenses</StHead>{renderLines(expenseLines,true)}
             <StTotal label="Total Expenses" value={fmtReport(totalExpense)} valueB={compare!=='none'?fmtReport(totalExpenseP):undefined} valueClass={totalExpense>=0?'vn':'vp'}/>
             <StGrand label="Net Profit / (Loss)" value={fmtReport(netProfit)} valueClass={netProfit>=0?'vp':'vn'}/>
-            {compare!=='none'&&<div style={{ padding:'6px 32px', fontSize:12, color:'var(--stone)', borderTop:'0.5px solid var(--bd)', background:'var(--sand)' }}>Prior period net: <span className={netProfitP>=0?'vp':'vn'} style={{ fontWeight:500 }}>{fmt(netProfitP)}</span>{' · '}Variance: <span className={(netProfit-netProfitP)>=0?'vp':'vn'} style={{ fontWeight:500 }}>{fmtSigned(netProfit-netProfitP)}</span></div>}
+            {compare!=='none'&&<div style={{ padding:'6px 32px', fontSize:12, color:'var(--stone)' }}>Prior period net: <span className={mono ? '' : (netProfitP>=0?'vp':'vn')} style={{ fontWeight:500 }}>{fmt(netProfitP)}</span>{' · '}Variance: <span className={mono ? '' : ((netProfit-netProfitP)>=0?'vp':'vn')} style={{ fontWeight:500 }}>{fmtSigned(netProfit-netProfitP)}</span></div>}
             <div style={{ height:24 }}/>
           </div>
         </A4Paper>

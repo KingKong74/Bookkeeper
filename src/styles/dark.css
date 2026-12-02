@@ -266,17 +266,6 @@
 [data-theme="dark"] ::-webkit-scrollbar-thumb { background: rgba(var(--a-rgb),0.4); border-radius: 2px; }
 [data-theme="dark"] ::-webkit-scrollbar-thumb:hover { background: rgba(var(--a-rgb),0.7); }
 
-/* ── Report rows (A4Paper internals) ── */
-[data-theme="dark"] .st-head { background: var(--sand3); color: var(--stone2); border-bottom-color: var(--bd); }
-[data-theme="dark"] .st-row  { border-bottom-color: var(--bd); color: var(--ink); }
-[data-theme="dark"] .st-row.ind { color: var(--stone2); }
-[data-theme="dark"] .st-tot  { background: var(--sand3); border-top-color: var(--bd2); color: var(--ink); }
-[data-theme="dark"] .st-grand { background: rgba(var(--a-rgb),0.15); border-top-color: rgba(var(--a-rgb),0.3); }
-[data-theme="dark"] .st-grand span { color: var(--a-tx); }
-
-/* Report header border */
-[data-theme="dark"] .a4-paper > div:first-child { border-bottom-color: rgba(var(--a-rgb),0.4) !important; }
-
 /* COA type badges — readable in dark */
 [data-theme="dark"] .coa-income    { background: rgba(52,211,153,0.12); color: #6EE7B7; }
 [data-theme="dark"] .coa-expense   { background: rgba(var(--a-rgb),0.12); color: var(--a-tx); }

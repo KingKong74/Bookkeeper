@@ -75,7 +75,7 @@ export function BalanceSheet() {
         {bsView === 'detailed' ? (
           <div style={{ padding: '20px 0 0' }}>
             {compare !== 'none' && (
-              <div style={{ display: 'grid', gridTemplateColumns: `1fr 130px${compare !== 'none' ? ' 130px' : ''}`, padding: '4px 32px', borderBottom: '0.5px solid var(--bd)' }}>
+              <div className="report-rule" style={{ display: 'grid', gridTemplateColumns: `1fr 130px${compare !== 'none' ? ' 130px' : ''}`, padding: '4px 32px' }}>
                 <span /><span style={{ textAlign: 'right', fontSize: 11, color: 'var(--stone)', fontWeight: 500 }}>{dateRangeLabel(dateFrom, dateTo)}</span>
                 {compare !== 'none' && <span style={{ textAlign: 'right', fontSize: 11, color: 'var(--stone2)', fontWeight: 500 }}>{priorLabel}</span>}
               </div>
@@ -92,14 +92,14 @@ export function BalanceSheet() {
                   const bsCat   = catMap[l.id] || (l.id ? { id: l.id, l: l.l || l.name, col: l.col || '#185FA5', t: l.t || 'asset', ac: l.type || 'asset', _isBankDrill:true } : null);
                   return <BSRow key={l.id || l.l} label={l.l || l.name} value={fmtAcct(l.net)} valueB={compare !== 'none' ? fmtAcct(pNet) : undefined} isNeg={l.net < -0.005} clickable={!!bsCat} onClick={bsCat ? () => setDrillBS(bsCat) : undefined} />;
                 })}
-                <BSTotalRow label={`Total ${title}`} value={fmtAcct(total)} isNeg={isNeg} valueB={compare !== 'none' ? fmtAcct(priorTotal ?? 0) : undefined} bold />
+                <BSTotalRow label={`Total ${title}`} value={fmtAcct(total)} isNeg={isNeg} valueB={compare !== 'none' ? fmtAcct(priorTotal ?? 0) : undefined} />
               </React.Fragment>
             ))}
             <div style={{ padding: '8px 32px 2px', fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink)', marginTop: 12 }}>Equity</div>
             {bs.equityLines.map(line => <BSRow key={line.id} label={line.l} value={fmtAcct(line.net)} isNeg={line.net < -0.005} />)}
             <BSRow label="Retained Earnings" value={fmtAcct(totalEquity - contributedEquity)} isNeg={(totalEquity - contributedEquity) < -0.005} />
-            <BSTotalRow label="Total Equity" value={fmtAcct(totalEquity)} isNeg={totalEquity < -0.005} bold />
-            <BSTotalRow label="Total Liabilities and Equity" value={fmtAcct(totalLE)} isNeg={totalLE < -0.005} underline bold />
+            <BSTotalRow label="Total Equity" value={fmtAcct(totalEquity)} isNeg={totalEquity < -0.005} />
+            <BSTotalRow label="Total Liabilities and Equity" value={fmtAcct(totalLE)} isNeg={totalLE < -0.005} />
             <div style={{ height: 24 }} />
           </div>
         ) : (

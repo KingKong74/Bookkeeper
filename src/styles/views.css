@@ -45,26 +45,31 @@
 .insight-bar-fill { height: 5px; border-radius: 3px; }
 
 /* ── Financial statement rows ── */
-.st-head {
-  padding: 6px 12px 3px; font-size: 10px; font-weight: 500;
-  color: var(--stone); letter-spacing: 0.07em; text-transform: uppercase;
-  background: var(--sand); border-bottom: 0.5px solid var(--bd);
+.report-rule { position: relative; }
+.report-rule::after {
+  content: '';
+  position: absolute;
+  inset-inline: 24px;
+  bottom: 0;
+  border-bottom: 1px solid var(--bd);
+  pointer-events: none;
 }
-.st-row {
-  display: flex; justify-content: space-between; align-items: center;
-  padding: 6px 14px; border-bottom: 0.5px solid var(--bd); font-size: 12.5px;
+.report-paper-header::after { border-bottom-color: var(--bd2); }
+.report-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 32px;
+  font-size: 12.5px;
+  font-weight: 700;
 }
-.st-row.ind { padding-left: 26px; color: var(--stone2); }
-.st-tot {
-  display: flex; justify-content: space-between; padding: 7px 14px;
-  font-weight: 500; font-size: 12.5px;
-  border-top: 0.5px solid var(--bd2); background: var(--sand);
-}
-.st-grand {
-  display: flex; justify-content: space-between; padding: 9px 14px;
-  font-weight: 500; font-size: 13px;
-  background: var(--ab); border-top: 0.5px solid var(--a);
-}
+.report-total-group { padding: 4px 32px 6px 44px; }
+.report-total-grand { padding: 10px 32px; font-size: 13.5px; }
+.report-total-detail { padding: 5px 32px; }
+.report-total-values { display: flex; gap: 32px; flex-shrink: 0; }
+.report-total-values > span { min-width: 90px; text-align: right; font-variant-numeric: tabular-nums; }
+.report-total-detail .report-total-values > span { min-width: 110px; }
+.report-total-prior { color: var(--stone2); }
 
 /* ── COA type badges ── */
 .coa-type     { font-size: 10.5px; padding: 2px 7px; border-radius: 99px; font-weight: 500; }

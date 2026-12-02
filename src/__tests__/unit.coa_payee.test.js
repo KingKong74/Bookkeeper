@@ -257,14 +257,15 @@ describe('P&L StRow — no ◆, no italic in totals', () => {
     expect(stRowBody).not.toContain('◆');
   });
 
-  it('StGroupTotal uses fontWeight:500 not fontStyle:italic', async () => {
+  it('StGroupTotal uses the shared bold total row without an underline', async () => {
     const fs = await import('fs');
-    const src = ['../views/Reports/TrialBalance.jsx','../views/Reports/ProfitAndLoss.jsx','../views/Reports/BalanceSheet.jsx','../views/Reports/PayeeReport.jsx','../views/Reports/DrillPanel.jsx','../views/Reports/reportComponents.jsx'].map(p=>fs.readFileSync(new URL(p,import.meta.url),'utf-8')).join('\n');
-    const totalStart = src.indexOf('function StGroupTotal(');
-    const totalEnd   = Math.max(src.indexOf('\nfunction StTotal', totalStart), src.indexOf('\nexport function StTotal', totalStart));
-    const totalBody  = src.slice(totalStart, totalEnd);
-    expect(totalBody).not.toContain("fontStyle:'italic'");
-    expect(totalBody).toContain('fontWeight:500');
+    const components = fs.readFileSync(new URL('../views/Reports/reportComponents.jsx', import.meta.url), 'utf-8');
+    const styles = fs.readFileSync(new URL('../styles/views.css', import.meta.url), 'utf-8');
+    const groupTotal = components.slice(components.indexOf('function StGroupTotal('), components.indexOf('function StTotal('));
+    const [totalStyle] = styles.match(/\.report-total\s*\{[^}]+\}/);
+    expect(groupTotal).toContain('<ReportTotal');
+    expect(totalStyle).toContain('font-weight: 700');
+    expect(totalStyle).not.toMatch(/border|font-style|text-decoration/);
   });
 
   it('sub rows have white/transparent background (not sand)', async () => {
