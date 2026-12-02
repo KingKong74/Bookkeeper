@@ -464,3 +464,18 @@ Use the organisation and active bank account IDs from `bank_accounts` in the Sup
 In Redbark, name the destination **Bookkeeper** and use the final HTTPS URL `https://YOUR_PROJECT_REF.supabase.co/functions/v1/redbark-webhook`. Create a sync for the accounts present in the mapping and leave pending transactions disabled. For accounts with existing Bookkeeper imports, set the sync start date after the last imported statement date to avoid overlap.
 
 The receiver writes posted AUD transactions to the mapped bank account as unallocated transactions. Duplicate Redbark deliveries are ignored by source account and transaction ID. Existing CSV and Basiq imports have different identifiers. The receiver does not apply later corrections from the feed.
+
+### Codex allocation review
+
+In **Banking → Auto-categorise → Codex allocation**, enable suggestions, set the date to review from, and save any written guidance. The worker reads enabled Redbark transactions in batches, using the chart of accounts and saved auto-categorisation rules. The review queue shows proposed allocations and rule feedback. An approval updates the transaction, its journal, and the audit trail together. Rule changes are made under **Manage rules**.
+
+Apply migration `019_codex_allocation_review.sql` and deploy `codex-allocation-queue` with JWT verification disabled for that function only. The function checks a dedicated `CODEX_ALLOCATION_WORKER_SECRET` and uses the same `REDBARK_ORG_ID` as the feed. Its credential grants access only to the allocation queue for that organisation. Use a dedicated Codex CLI home with ChatGPT sign-in, shell tools disabled, read-only sandbox, and web search disabled. The runner passes no Supabase or queue credentials to Codex.
+
+Set `BOOKKEEPER_ALLOCATION_QUEUE_URL`, `BOOKKEEPER_ALLOCATION_WORKER_SECRET`, and `CODEX_HOME` in a private env file outside the repository. The worker uses the Codex CLI login and does not require an OpenAI API key.
+
+```sh
+tmux new-session -d -s bookkeeper-codex-allocation \
+  'node --env-file=/home/bailey/.local/state/bookkeeper-codex/worker.env /home/bailey/bookkeeper/scripts/codex-allocation-worker.mjs'
+```
+
+After restarting the mini PC, start the tmux session again if it is absent.

@@ -11,6 +11,7 @@ import { useApp } from '../../context/AppContext';
 import { CategoryPill } from '../../components/ui/index';
 import { runAutoCatRules, fmt, analyseImportedTransactions, findMerchantSuggestion } from '../../utils/helpers';
 import { updateTransaction, upsertPayee, postCategoryJournal } from '../../lib/supabase';
+import { CodexAllocation } from './CodexAllocation';
 import { RuleBuilderModal } from '../../components/RuleBuilderModal.jsx';
 
 export function AutoCategorise({ onNavigate }) {
@@ -172,6 +173,8 @@ export function AutoCategorise({ onNavigate }) {
           </div>
         )}
       </div>
+
+      <CodexAllocation key={org?.id} onNavigate={onNavigate} />
 
       {/* ── Section 1: Suggested rules from patterns ── */}
       {ruleOpportunities.length > 0 && (
