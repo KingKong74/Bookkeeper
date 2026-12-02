@@ -10,8 +10,7 @@ import {
   getTransactions, savePendingSuggestions, supabase,
 } from '../../../lib/supabase';
 import { upsertPayee } from '../../../services/categoryService';
-import { fmt, analyseImportedTransactions, extractPayeeCandidate, estimateCategoryForMerchant } from '../../../utils/helpers';
-import { extractMerchantName } from '../../../utils/merchant.js';
+import { fmt, analyseImportedTransactions, extractPayeeCandidate, findMerchantSuggestion } from '../../../utils/helpers';
 
 import { parseFile, fmtAmt } from './importHelpers';
 import { ImportUpload }           from './ImportUpload';
@@ -83,13 +82,10 @@ export function ImportStatement({ onNavigate, initialParsedFiles = null, onClear
     analysis.suggestions.forEach(s => { map[s.txnId] = s; });
     for (const t of allTransactions) {
       if (map[t._key]?.sugCat) continue;
-      const merchant = extractMerchantName(t.desc || '');
-      if (!merchant) continue;
-      if (orgSettings?.merchantIntelEnabled === false) continue;
-      const est = estimateCategoryForMerchant(merchant, (t.desc || '').toLowerCase(), cats || [], merchantHints || []);
-      if (!est.catId) continue;
-      const payeeCandidate = extractPayeeCandidate(t.desc, payees || []) || merchant;
-      map[t._key] = { txnId: t._key, sugCat: est.catId, sugCatLabel: est.catLabel, sugPayee: payeeCandidate, confidence: est.confidence === 'high' ? 'High' : 'Medium', reason: `Merchant: ${merchant}`, fromIntel: true };
+      const suggestion = findMerchantSuggestion({ id: t._key, desc: t.desc }, cats, merchantHints, orgSettings);
+      if (suggestion) {
+        map[t._key] = { ...suggestion, sugPayee: extractPayeeCandidate(t.desc, payees || []) || suggestion.sugPayee };
+      }
     }
     return { autoCatMap: map, smartOpportunities: analysis };
   }, [allTransactions, rules, payees, cats, merchantHints, orgSettings]);

@@ -9,8 +9,7 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { CategoryPill } from '../../components/ui/index';
-import { runAutoCatRules, fmt, analyseImportedTransactions, estimateCategoryForMerchant } from '../../utils/helpers';
-import { extractMerchantName } from '../../utils/merchant.js';
+import { runAutoCatRules, fmt, analyseImportedTransactions, findMerchantSuggestion } from '../../utils/helpers';
 import { updateTransaction, upsertPayee, postCategoryJournal } from '../../lib/supabase';
 import { RuleBuilderModal } from '../../components/RuleBuilderModal.jsx';
 
@@ -70,18 +69,8 @@ export function AutoCategorise({ onNavigate }) {
     const result  = [];
     for (const t of unalloc) {
       if (ruleIds.has(t.id)) continue;
-      const merchant = extractMerchantName(t.desc || '');
-      if (!merchant) continue;
-      const est = estimateCategoryForMerchant(merchant, (t.desc||'').toLowerCase(), cats||[], merchantHints||[]);
-      if (!est.catId) continue;
-      result.push({
-        txnId:      t.id,
-        sugCat:     est.catId,
-        sugPayee:   merchant,
-        confidence: est.confidence === 'high' ? 'High' : 'Medium',
-        reason:     `Merchant: ${merchant}`,
-        fromIntel:  true,
-      });
+      const suggestion = findMerchantSuggestion(t, cats, merchantHints, orgSettings);
+      if (suggestion) result.push(suggestion);
     }
     return result;
   }, [txns, suggestions, cats, merchantHints, orgSettings]);

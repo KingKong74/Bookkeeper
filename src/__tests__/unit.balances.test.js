@@ -480,7 +480,7 @@ describe('Transactions index.jsx — baseFt declared before pendingCatMap', () =
     expect(block).toContain('baseFt');
     // dep array is on a line beyond 600 chars, search wider
     const block2 = src.slice(start, start + 1000);
-    expect(block2).toContain('[baseFt, rules, cats]');
+    expect(block2).toMatch(/\[baseFt, rules, cats(?:, [^\]]+)?\]/);
   });
 });
 

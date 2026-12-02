@@ -96,7 +96,7 @@ export function InlineCatPicker({ txnId, currentCatId, cats, catMap, onSelect, o
 
   let globalIdx = 0;
 
-  const srcLabel = suggestionLabel === 'intel' ? 'AI' : 'Rule';
+  const srcLabel = suggestionLabel === 'intel' ? 'Merchant' : 'Rule';
   function openPicker(e) { e.stopPropagation(); setQ(''); setOpen(o => !o); }
 
   // Flip the dropdown above the trigger when there isn't room below

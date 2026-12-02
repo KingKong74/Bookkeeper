@@ -825,76 +825,73 @@ const MERCHANT_CAT_HINTS = {
  *
  * Returns: { catId: string|null, confidence: 'high'|'medium'|'low' }
  */
-export function estimateCategoryForMerchant(merchantName, descriptionLower, cats, dbHints = []) {
-  if (!cats || cats.length === 0) return { catId: null, confidence: 'low' };
+export function estimateCategoryForMerchant(merchantName, description, cats, dbHints = []) {
+  const noMatch = { catId: null, confidence: 'low' };
+  if (!cats?.length) return noMatch;
+  const storedHints = dbHints || [];
+  const normalize = value => (value || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const merchant = normalize(merchantName);
+  const detail = ` ${normalize(description)} `;
+  const builtIn = Object.entries(MERCHANT_CAT_HINTS).map(([keyword, hint]) => ({
+    keyword, hint: hint.hint, cat_type: hint.type,
+  }));
 
-  const mLow  = (merchantName || '').toLowerCase();
-  const dLow  = (descriptionLower || '').toLowerCase();
-
-  let hint = null;
-  let confidence = 'low';
-
-  // 1. DB hints take priority over hardcoded map (org-customisable)
-  if (dbHints && dbHints.length > 0) {
-    for (const h of dbHints) {
-      const key = h.keyword.toLowerCase();
-      if (mLow === key || mLow.startsWith(key) || key.startsWith(mLow)) {
-        hint = { hint: h.hint, type: h.cat_type }; confidence = 'high'; break;
-      }
-    }
-    if (!hint) {
-      for (const h of dbHints) {
-        if (dLow.includes(h.keyword.toLowerCase())) {
-          hint = { hint: h.hint, type: h.cat_type }; confidence = 'medium'; break;
-        }
-      }
-    }
-  }
-
-  // 2. Fallback to hardcoded map if no DB hint matched
-  if (!hint) {
-    for (const [key, val] of Object.entries(MERCHANT_CAT_HINTS)) {
-      if (mLow === key || mLow.startsWith(key) || key.startsWith(mLow)) {
-        hint = val; confidence = 'high'; break;
-      }
+  let match;
+  for (const hints of [storedHints.filter(h => h.org_id), storedHints.filter(h => !h.org_id), builtIn]) {
+    const candidates = hints.flatMap(hint => {
+      const keyword = normalize(hint.keyword);
+      if (!keyword || hint.is_active === false) return [];
+      const direct = merchant === keyword || merchant.startsWith(`${keyword} `);
+      if (!direct && !detail.includes(` ${keyword} `)) return [];
+      return [{ hint, keyword, direct }];
+    });
+    candidates.sort((a, b) => Number(b.direct) - Number(a.direct) || b.keyword.length - a.keyword.length);
+    if (candidates.length) {
+      match = candidates[0];
+      break;
     }
   }
-  if (!hint) {
-    for (const [key, val] of Object.entries(MERCHANT_CAT_HINTS)) {
-      if (dLow.includes(key)) {
-        hint = val; confidence = 'medium'; break;
-      }
-    }
-  }
+  if (!match) return noMatch;
 
-  if (!hint) return { catId: null, confidence: 'low' };
-
-  // 3. Find the best matching category
-  const hintWords = hint.hint.toLowerCase().split(/\s+/);
-
-  // Score each category
-  const scored = cats.map(cat => {
-    const label = (cat.l || cat.label || '').toLowerCase();
-    const group = (cat.ac || cat.account_group || '').toLowerCase();
-    let score = 0;
-    // Type match
-    if (cat.t === hint.type || cat.type === hint.type) score += 10;
-    // Label contains hint words
-    for (const w of hintWords) {
-      if (label.includes(w)) score += 5;
-      if (group.includes(w)) score += 2;
-    }
-    return { cat, score };
-  });
-
-  scored.sort((a, b) => b.score - a.score);
-  const best = scored[0];
-
-  if (!best || best.score < 5) return { catId: null, confidence: 'low' };
+  const hintText = normalize(match.hint.hint);
+  if (!hintText) return noMatch;
+  const words = [...new Set(hintText.split(' '))];
+  const parents = new Set(cats.filter(cat => cat.is_active !== false).map(cat => cat.parent_id));
+  const candidates = cats.flatMap(cat => {
+    if (cat.is_active === false || parents.has(cat.id) || (cat.t ?? cat.type) !== match.hint.cat_type) return [];
+    const label = normalize(cat.l ?? cat.label);
+    const group = normalize(cat.ac ?? cat.account_group);
+    if (!label) return [];
+    const labelMatches = words.filter(word => ` ${label} `.includes(` ${word} `)).length;
+    const groupMatch = group === hintText;
+    if (!labelMatches && !groupMatch) return [];
+    const score = (label === hintText ? 10 : 0) + 3 * labelMatches + Number(groupMatch);
+    return [{ cat, score, fullLabelMatch: labelMatches === words.length }];
+  }).sort((a, b) => b.score - a.score);
+  const [best, second] = candidates;
+  if (!best || second?.score === best.score) return noMatch;
 
   return {
-    catId:      best.cat.id,
-    catLabel:   best.cat.l || best.cat.label,
-    confidence,
+    catId: best.cat.id,
+    catLabel: best.cat.l ?? best.cat.label,
+    confidence: match.direct && best.fullLabelMatch ? 'high' : 'medium',
+    keyword: match.hint.keyword,
+  };
+}
+
+export function findMerchantSuggestion(transaction, cats, hints, settings) {
+  if (settings?.merchantIntelEnabled === false || transaction.cat || transaction.category_id) return null;
+  const merchant = extractMerchantName(transaction.desc);
+  if (!merchant) return null;
+  const result = estimateCategoryForMerchant(merchant, transaction.desc, cats, hints);
+  if (!result.catId) return null;
+  return {
+    txnId: transaction.id,
+    sugCat: result.catId,
+    sugCatLabel: result.catLabel,
+    sugPayee: transaction.payee ? null : merchant,
+    confidence: result.confidence === 'high' ? 'High' : 'Medium',
+    reason: `Merchant hint: ${result.keyword}`,
+    fromIntel: true,
   };
 }

@@ -553,6 +553,19 @@ describe('estimateCategoryForMerchant() — merchant intelligence', () => {
     const r = estimateCategoryForMerchant('Unknown Co','netflix subscription',testCats);
     expect(['medium','high']).toContain(r.confidence);
   });
+  it('leaves a recognised merchant unallocated when no category matches its hint', () => {
+    const fuel = testCats.find(cat => cat.id === 'c-fuel');
+    expect(estimateCategoryForMerchant('Netflix', 'netflix', [fuel]).catId).toBeNull();
+  });
+  it('prefers a custom hint to a built-in hint for the same merchant', () => {
+    const defaults = { keyword: 'netflix', hint: 'subscriptions', cat_type: 'expense' };
+    const custom = { ...defaults, org_id: 'org', hint: 'utilities' };
+    expect(estimateCategoryForMerchant('Netflix', 'netflix', testCats, [defaults, custom]).catId).toBe('c-util');
+  });
+  it('leaves equally good category matches for review', () => {
+    const subscriptions = testCats.find(cat => cat.id === 'c-sub');
+    expect(estimateCategoryForMerchant('Netflix', 'netflix', [subscriptions, { ...subscriptions, id: 'second' }]).catId).toBeNull();
+  });
   it('unknown merchant → null catId', () => expect(estimateCategoryForMerchant('Xyzzy Corp','xyzzy corp #123',testCats).catId).toBeNull());
   it('empty cats → null',             () => expect(estimateCategoryForMerchant('Netflix','netflix',[] ).catId).toBeNull());
 });

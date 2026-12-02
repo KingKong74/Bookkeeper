@@ -9,7 +9,7 @@ import { useLocalStorage } from '../../../hooks/useLocalStorage';
 import { useApp } from '../../../context/AppContext';
 import { TransactionModal }    from '../TransactionModal';
 import { AddTransactionModal } from '../AddTransactionModal';
-import { fmt, filterByDateRange, runAutoCatRules, estimateCategoryForMerchant } from '../../../utils/helpers';
+import { fmt, filterByDateRange, runAutoCatRules, findMerchantSuggestion } from '../../../utils/helpers';
 import { extractMerchantName } from '../../../utils/merchant.js';
 import { updateTransaction, deleteTransaction, createRule, createCategory, createCategoryWithCode } from '../../../lib/supabase';
 import { upsertPayee } from '../../../services/categoryService';
@@ -27,7 +27,7 @@ const CAT_TYPE_ORDER = ['income', 'expense', 'asset', 'liability', 'equity'];
 export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNavigate }) {
   const { txns, setTxns, cats, setCats, catMap, rules, setRules, payees, setPayees,
           accounts, journals, setJournals, dateFrom, dateTo, toast, org, user, PALETTE,
-          refreshData } = useApp();
+          refreshData, merchantHints, orgSettings } = useApp();
 
   const [savedAccountTab, setAccountTab] = useLocalStorage('ledger.transactions.accountTab', null);
   const [allocTab,      setAllocTab]      = useLocalStorage('ledger.transactions.allocTab', 'uncategorised'); // default to Reconcile tab
@@ -152,14 +152,11 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
     runAutoCatRules(unalloc, rules || []).forEach(s => { map[s.txnId] = s; });
     for (const t of unalloc) {
       if (map[t.id]?.sugCat) continue;
-      const merchant = extractMerchantName(t.desc || '');
-      if (!merchant) continue;
-      const est = estimateCategoryForMerchant(merchant, (t.desc || '').toLowerCase(), cats || []);
-      if (!est.catId) continue;
-      map[t.id] = { txnId: t.id, sugCat: est.catId, sugPayee: merchant, confidence: est.confidence === 'high' ? 'High' : 'Medium', reason: `Merchant: ${merchant}`, fromIntel: true };
+      const suggestion = findMerchantSuggestion(t, cats, merchantHints, orgSettings);
+      if (suggestion) map[t.id] = suggestion;
     }
     return map;
-  }, [baseFt, rules, cats]);
+  }, [baseFt, rules, cats, merchantHints, orgSettings]);
 
   const recon = useMemo(() => {
     const total = baseFt.length, matched = baseFt.filter(t => !!t.cat).length;
