@@ -1,7 +1,7 @@
 /**
  * Review Codex proposals, saved-rule matches, and merchant hints in one queue.
  */
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { useCodexReviews } from '../../hooks/useCodexReviews';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
 import { useApp } from '../../context/AppContext';
@@ -9,11 +9,15 @@ import { codexReviewFlag } from '../../utils/codexDigest';
 import { runAutoCatRules, findMerchantSuggestion } from '../../utils/helpers';
 import { supabase, upsertPayee } from '../../lib/supabase';
 import { CodexAllocation } from './CodexAllocation';
+import { CodexReport } from './CodexReport';
+import { CodexSettings } from './CodexSettings';
+import { useCodexReport } from '../../hooks/useCodexReport';
 
 export function AutoCategorise({ onNavigate }) {
   const { txns, setTxns, cats, catMap, rules, payees, setPayees,
     org, merchantHints, orgSettings, PALETTE } = useApp();
   const codex = useCodexReviews();
+  const report = useCodexReport();
   const [dismissed, setDismissed] = useLocalStorage(`ledger.suggestions.dismissed.${org?.id}`, []);
   const matches = useMemo(() => {
     const seen = new Set([...dismissed, ...codex.reviews
@@ -91,6 +95,23 @@ export function AutoCategorise({ onNavigate }) {
     return { assigned, failed };
   }
 
-  return <CodexAllocation key={org?.id} onNavigate={onNavigate} codex={codex} matches={matches}
-    approvePayees={approvePayees} dismissMatch={review => setDismissed(previous => [...new Set([...previous, review.transaction_id])])} />;
+  // The report is the page. Suggestions still waiting for approval (saved-rule and merchant
+  // matches on imported statements, or Codex with automatic allocation off) sit underneath.
+  const waiting = matches.length + codex.reviews.filter(review => !review.transactions.category_id
+    && (review.suggested_cat_id || review.rule_note || codexReviewFlag(review))).length;
+  const queue = (
+    <CodexAllocation key={org?.id} title={report.unavailable ? 'Allocation digest' : 'Waiting for approval'}
+      codex={codex} matches={matches} approvePayees={approvePayees}
+      dismissMatch={review => setDismissed(previous => [...new Set([...previous, review.transaction_id])])} />
+  );
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {!report.unavailable && (report.loading
+        ? <p role="status" style={{ color: 'var(--stone)' }}>Loading the Codex report…</p>
+        : <CodexReport key={org?.id} report={report} />)}
+      {report.loadError && <p role="status" style={{ color: 'var(--stone)' }}>Could not load the Codex report. Retrying automatically.</p>}
+      {(report.unavailable || waiting > 0) && queue}
+      <CodexSettings key={`settings-${org?.id}`} onNavigate={onNavigate} />
+    </div>
+  );
 }

@@ -25,6 +25,7 @@ import { Settings } from './views/Settings/index';
 import { filterByDateRange, runAutoCatRules, dateRangeLabel, fyLabel } from './utils/helpers';
 import { signOut } from './lib/supabase';
 import { applyTheme } from './utils/theme';
+import { useOpenCodexFlags } from './hooks/useCodexReport';
 
 const VIEW_TITLES = {
   dashboard:'Dashboard', transactions:'Transactions', approve:'Auto-categorise',
@@ -42,6 +43,8 @@ export default function App() {
     toastMsg, toast,
     user, org,
   } = useApp();
+
+  const openCodexFlags = useOpenCodexFlags(session ? org?.id : null);
 
   // Apply saved theme immediately on mount
   useEffect(() => { applyTheme(); }, []);
@@ -121,7 +124,7 @@ export default function App() {
       <Sidebar
         currentView={view}
         onNavigate={navigateTo}
-        badges={{ ua: unallocated, approve: suggestions, unlinked }}
+        badges={{ ua: unallocated, approve: suggestions + openCodexFlags, unlinked }}
         user={user}
         orgName={org?.name}
         onSignOut={handleSignOut}

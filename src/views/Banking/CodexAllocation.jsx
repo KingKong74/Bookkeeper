@@ -1,22 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { updateOrgSetting } from '../../lib/supabase';
 import { RuleBuilderModal } from '../../components/RuleBuilderModal';
 import { extractMerchantName } from '../../utils/merchant';
 import { fmt, fmtAcct } from '../../utils/helpers';
 import { buildCodexDigest, CODEX_FLAGS } from '../../utils/codexDigest';
 import { TransactionModal } from './TransactionModal';
 
-const today = () => new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Australia/Brisbane', year: 'numeric', month: '2-digit', day: '2-digit',
-}).format(new Date());
-
-export function CodexAllocation({ onNavigate, codex, matches, approvePayees, dismissMatch }) {
-  const { org, orgSettings, setOrgSettings, cats, setCats, catMap, rules, setRules, txns, toast } = useApp();
+export function CodexAllocation({ title = 'Allocation digest', codex, matches, approvePayees, dismissMatch }) {
+  const { org, cats, setCats, catMap, rules, setRules, txns, toast } = useApp();
   const { reviews, loadError, loadingReviews, approveChunks, dismiss } = codex;
-  const config = orgSettings?.codexAllocation;
-  const [draft, setDraft] = useState(() => ({ enabled: false, startOn: today(), instructions: '', ...config }));
-  const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
   const [filter, setFilter] = useState('digest');
@@ -24,21 +16,6 @@ export function CodexAllocation({ onNavigate, codex, matches, approvePayees, dis
   const [detailId, setDetailId] = useState(null);
   const [pageSize, setPageSize] = useState(50);
   const [ruleDraft, setRuleDraft] = useState(null);
-
-  async function saveSettings(event) {
-    event.preventDefault();
-    if (!org?.id) return;
-    setSaving(true);
-    try {
-      const settings = await updateOrgSetting(org.id, 'codexAllocation', { ...draft, instructions: draft.instructions.trim() });
-      setOrgSettings(settings);
-      toast('Codex allocation settings saved.');
-    } catch (error) {
-      toast('Could not save Codex settings: ' + error.message);
-    } finally {
-      setSaving(false);
-    }
-  }
 
   async function approveRows(rows) {
     if (busy) return;
@@ -138,7 +115,7 @@ export function CodexAllocation({ onNavigate, codex, matches, approvePayees, dis
 
   return (
     <section className="card" style={{ marginBottom: 14 }}>
-      <div className="ch"><h3>Allocation digest</h3></div>
+      <div className="ch"><h3>{title}</h3></div>
       {loadingReviews && <p role="status" className="codex-digest-body">Loading Codex reviews…</p>}
       {loadError && <p role="status" className="codex-digest-body">Could not load Codex reviews. Retrying automatically.</p>}
       <div className="codex-digest-body">
@@ -237,33 +214,6 @@ export function CodexAllocation({ onNavigate, codex, matches, approvePayees, dis
           </>
         )}
       </div>
-      <details className="codex-digest-settings">
-        <summary>Codex settings · Continuous review {config?.enabled ? 'on' : 'off'}</summary>
-        <form onSubmit={saveSettings} style={{ paddingTop: 12 }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input type="checkbox" checked={draft.enabled} onChange={event => setDraft({ ...draft, enabled: event.target.checked })} />
-            Suggest allocations for Redbark transactions
-          </label>
-          <p style={{ fontSize: 12, color: 'var(--stone)', margin: '6px 0 12px' }}>
-            Codex reads transaction descriptions and amounts, your chart of accounts, saved rules, and past allocations for matching descriptions. You approve allocations and rule changes.
-          </p>
-          <div className="field">
-            <label htmlFor="codex-allocation-date">Review transactions from</label>
-            <input id="codex-allocation-date" type="date" required value={draft.startOn}
-              onChange={event => setDraft({ ...draft, startOn: event.target.value })} />
-          </div>
-          <div className="field">
-            <label htmlFor="codex-allocation-instructions">Allocation instructions</label>
-            <textarea id="codex-allocation-instructions" rows={4} maxLength={6000} value={draft.instructions}
-              onChange={event => setDraft({ ...draft, instructions: event.target.value })}
-              placeholder="For example, leave transfers between my accounts for review." />
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn btn-a btn-sm" disabled={saving}>{saving ? 'Saving…' : 'Save settings'}</button>
-            <button className="btn btn-sm" type="button" onClick={() => onNavigate('rules')}>Manage rules</button>
-          </div>
-        </form>
-      </details>
       {detailId && <TransactionModal txnId={detailId} onClose={() => setDetailId(null)} />}
       {ruleDraft && <RuleBuilderModal initialForms={ruleDraft} cats={cats} setCats={setCats} rules={rules}
         org={org} setRules={setRules} toast={toast} onClose={() => setRuleDraft(null)} />}

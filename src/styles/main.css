@@ -11,6 +11,7 @@
  *   components.css — Buttons, cards, modals, tables, pills
  *   views.css      — View-specific (transactions, reports, etc.)
  *   dashboard.css  — Dashboard (calm & minimal refresh)
+ *   autocat.css    — Auto-categorise report
  */
 
 @import './tokens.css';
@@ -21,3 +22,4 @@
 @import './components.css';
 @import './views.css';
 @import './dashboard.css';
+@import './autocat.css';

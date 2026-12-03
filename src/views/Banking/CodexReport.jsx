@@ -1,0 +1,320 @@
+/**
+ * views/Banking/CodexReport.jsx — Auto-categorise as a report: "Codex allocates, you review".
+ * Design: Auto-cat page redesign (Turn 1, option 1a). Reads top to bottom, flagged first:
+ * the summary, Flagged (best guesses to check), Codex judgement (lowest confidence first),
+ * Applied by saved rules; beside them the rules Codex proposes and where the money went.
+ * Nothing needs a hover. Data and actions: hooks/useCodexReport.js; sections: utils/codexReport.js.
+ */
+import { useMemo, useState } from 'react';
+import { useApp } from '../../context/AppContext';
+import { fmt } from '../../utils/helpers';
+import { buildCodexReport, reportSince, FLAG_LABELS, CONFIDENT } from '../../utils/codexReport';
+import { RuleBuilderModal } from '../../components/RuleBuilderModal';
+
+const MINUS = '−';
+const money = (n, plus = true) => (n < -0.005 ? MINUS + fmt(n) : (plus && n > 0.005 ? '+' : '') + fmt(n));
+const day = iso => {
+  const [y, m, d] = String(iso || '').split('-').map(Number);
+  return y ? new Date(y, m - 1, d).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '';
+};
+const stamp = ms => new Date(ms).toLocaleString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const shortDay = iso => (iso ? new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '');
+const plural = (n, one, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+function Cat({ id, catMap, none = 'No category' }) {
+  const c = catMap[id];
+  if (!c) return <span className="acr-cat acr-cat-none">{none}</span>;
+  return <span className="acr-cat" title={c.l}><i style={{ background: c.col }} />{c.l}</span>;
+}
+
+/** Move a transaction to another category. A native select: keyboard and touch friendly. */
+function Reallocate({ row, options, onSave, onCancel }) {
+  const [value, setValue] = useState(row.transactions.category_id || '');
+  const [saving, setSaving] = useState(false);
+  return (
+    <div className="acr-fix">
+      <label htmlFor={`fix-${row.id}`}>Move to</label>
+      <select id={`fix-${row.id}`} value={value} onChange={e => setValue(e.target.value)} autoFocus>
+        <option value="">Choose a category…</option>
+        {options.map(group => (
+          <optgroup key={group.type} label={group.label}>
+            {group.cats.map(c => <option key={c.id} value={c.id}>{c.l}</option>)}
+          </optgroup>
+        ))}
+      </select>
+      <button className="acr-btn acr-btn-primary" disabled={!value || saving || value === row.transactions.category_id}
+        onClick={async () => { setSaving(true); try { await onSave(row, value); } finally { setSaving(false); } }}>
+        {saving ? 'Saving…' : 'Save'}
+      </button>
+      <button className="acr-btn" onClick={onCancel}>Cancel</button>
+    </div>
+  );
+}
+
+function Desc({ row, children }) {
+  return (
+    <div className="acr-desc">
+      <div className="acr-desc-top"><b title={row.transactions.description}>{row.transactions.description}</b>{children}</div>
+      {row.reason && <div className="acr-why">{row.reason}</div>}
+    </div>
+  );
+}
+
+export function CodexReport({ report: r }) {
+  const { cats, setCats, catMap, txns, rules, setRules, org, orgSettings, toast } = useApp();
+  const [fixing, setFixing] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [openGroups, setOpenGroups] = useState(() => new Set([0]));
+  const [editing, setEditing] = useState(null);
+
+  const lastReviewedAt = orgSettings?.codexReview?.lastReviewedAt;
+  const since = reportSince(lastReviewedAt);
+  const report = useMemo(() => buildCodexReport({ rows: r.rows, cats, txns, rules, since }), [r.rows, cats, txns, rules, since]);
+
+  const options = useMemo(() => {
+    const parents = new Set(cats.filter(c => c.is_active !== false).map(c => c.parent_id));
+    const usable = cats.filter(c => c.is_active !== false && c.t && !parents.has(c.id));
+    const order = [['expense', 'Expenses'], ['income', 'Income'], ['asset', 'Assets'], ['liability', 'Liabilities'], ['equity', 'Equity']];
+    const known = new Set(order.map(([t]) => t));
+    return [...order, ['other', 'Other']].map(([type, label]) => ({
+      type, label,
+      cats: usable.filter(c => (type === 'other' ? !known.has(c.t) : c.t === type)).sort((a, b) => a.l.localeCompare(b.l)),
+    })).filter(g => g.cats.length);
+  }, [cats]);
+
+  async function run(key, work, done) {
+    setBusy(key);
+    try {
+      await work();
+      if (done) toast(done);
+    } catch (error) {
+      toast('That did not save: ' + error.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  const save = (row, catId) => run(`fix:${row.id}`, async () => { await r.reallocate(row, catId); setFixing(null); },
+    `Moved to ${catMap[catId]?.l}.`);
+
+  const { counts, money: m } = report;
+  const split = [
+    { key: 'rule', n: counts.rule, label: 'by saved rule', cls: 'rule' },
+    { key: 'codex', n: counts.codex, label: 'by Codex judgement', cls: 'codex' },
+    { key: 'flagged', n: counts.flagged, label: 'best guess, flagged', cls: 'flag' },
+  ];
+  const transfers = m.transfers.length === 1 ? `one ${fmt(m.transfers[0])} transfer`
+    : m.transfers.length > 1 ? `${m.transfers.length} transfers, ${fmt(m.transfers.reduce((s, v) => s + Math.abs(v), 0))}` : '';
+  const summary = [
+    m.out > 0.005 && `${fmt(m.out)} out across ${plural(m.categories, 'category', 'categories')}`,
+    m.income > 0.005 && `${fmt(m.income)} in`,
+    transfers,
+  ].filter(Boolean).join(' · ');
+  const maxSpend = report.whereItWent[0]?.total || 1;
+  const enabled = orgSettings?.codexAllocation?.enabled;
+
+  const flagRow = row => {
+    const moved = row.corrected_to;
+    return (
+      <div key={row.id} className={`acr-row acr-row-flag${row.open ? '' : ' done'}`}>
+        <span className="acr-date">{day(row.transactions.date)}</span>
+        <Desc row={row}><span className="acr-flag">{FLAG_LABELS[row.review_flag] || 'Check'}</span></Desc>
+        <Cat id={row.transactions.category_id} catMap={catMap} />
+        <span className={`acr-amt${row.transactions.amount > 0 ? ' pos' : ''}`}>{money(Number(row.transactions.amount))}</span>
+        <div className="acr-acts">
+          {row.open ? (
+            <>
+              {row.transactions.category_id && (
+                <button className="acr-btn acr-btn-ok" disabled={busy === `ok:${row.id}`}
+                  onClick={() => run(`ok:${row.id}`, () => r.markReviewed([row.id]))}>Looks right</button>
+              )}
+              <button className="acr-btn" onClick={() => setFixing(fixing === row.id ? null : row.id)}>
+                {row.transactions.category_id ? 'Wrong?' : 'Allocate…'}
+              </button>
+            </>
+          ) : (
+            <span className="acr-state">{moved ? 'Moved' : 'Checked'}</span>
+          )}
+        </div>
+        {fixing === row.id && <Reallocate row={row} options={options} onSave={save} onCancel={() => setFixing(null)} />}
+      </div>
+    );
+  };
+
+  return (
+    <div className="acr">
+      {/* ── Summary ── */}
+      <section className="card acr-head">
+        <div className="acr-head-top">
+          <div>
+            <div className="acr-eyebrow">{lastReviewedAt ? `Since your last visit · ${stamp(since)}` : 'Last 30 days'}</div>
+            <h2>{report.total ? `Codex allocated ${plural(report.total, 'transaction')}` : 'Nothing new to review'}</h2>
+            <div className="acr-sub">
+              {report.total ? (summary || 'No money moved yet.')
+                : enabled ? 'New Redbark transactions appear here once Codex has allocated them.'
+                  : 'Continuous review is off. Turn it on in Codex settings below, or ask Codex from Transactions.'}
+            </div>
+          </div>
+          <div className="acr-head-right">
+            {report.accuracy && (
+              <div className="acr-acc">
+                <b>{report.accuracy.pct.toFixed(1)}%</b>
+                <span>kept as allocated · last 30 days</span>
+              </div>
+            )}
+            <button className="acr-btn acr-btn-primary" disabled={!report.toReview.length || busy === 'all'}
+              onClick={() => run('all', () => r.markAllReviewed(report.toReview), 'Marked as reviewed.')}>
+              {busy === 'all' ? 'Saving…' : 'Mark as reviewed'}
+            </button>
+          </div>
+        </div>
+        {report.total > 0 && (
+          <>
+            <div className="acr-split" aria-hidden="true">
+              {split.filter(s => s.n).map(s => <i key={s.key} className={s.cls} style={{ flexGrow: s.n }} />)}
+            </div>
+            <div className="acr-legend">
+              {split.map(s => <span key={s.key}><i className={s.cls} /><b>{s.n}</b> {s.label}</span>)}
+            </div>
+          </>
+        )}
+      </section>
+
+      <div className="acr-grid">
+        <div className="acr-main">
+          {/* ── Flagged ── */}
+          {report.flagged.length > 0 && (
+            <section className="card acr-sec">
+              <div className="acr-sec-h">
+                <h3>Flagged</h3><span className="acr-note">Best guess applied. Check these first.</span>
+                <span className="acr-right">{report.openFlagged} of {report.flagged.length} open</span>
+              </div>
+              {report.flagged.map(flagRow)}
+            </section>
+          )}
+
+          {/* ── Codex judgement ── */}
+          {(report.judgement.length > 0 || report.confidentCount > 0) && (
+            <section className="card acr-sec">
+              <div className="acr-sec-h">
+                <h3>Codex judgement</h3><span className="acr-note">No rule matched. Lowest confidence first.</span>
+                <span className="acr-right">Confidence</span>
+              </div>
+              {report.judgement.map(row => (
+                <div key={row.id} className="acr-row acr-row-judge">
+                  <span className="acr-date">{day(row.transactions.date)}</span>
+                  <Desc row={row} />
+                  <Cat id={row.transactions.category_id} catMap={catMap} />
+                  <span className={`acr-amt${row.transactions.amount > 0 ? ' pos' : ''}`}>{money(Number(row.transactions.amount))}</span>
+                  <span className="acr-conf">
+                    {row.confidence != null && <><span className="acr-conf-bar"><i style={{ width: `${row.confidence}%` }} /></span>{row.confidence}%</>}
+                  </span>
+                  <div className="acr-acts">
+                    {row.corrected_to ? <span className="acr-state">Moved</span>
+                      : <button className="acr-btn" onClick={() => setFixing(fixing === row.id ? null : row.id)}>Wrong?</button>}
+                  </div>
+                  {fixing === row.id && <Reallocate row={row} options={options} onSave={save} onCancel={() => setFixing(null)} />}
+                </div>
+              ))}
+              {report.confidentCount > 0 && (
+                <div className="acr-foot">{report.confidentCount.toLocaleString()} more at {CONFIDENT}% confidence or higher · applied without flags</div>
+              )}
+            </section>
+          )}
+
+          {/* ── Applied by saved rules ── */}
+          {report.ruleGroups.length > 0 && (
+            <section className="card acr-sec">
+              <div className="acr-sec-h">
+                <h3>Applied by saved rules</h3>
+                <span className="acr-note">{plural(counts.rule, 'transaction')} · {plural(report.ruleCount, 'rule')}</span>
+              </div>
+              {report.ruleGroups.map((g, i) => {
+                const open = openGroups.has(i);
+                return (
+                  <div key={g.keyword} className="acr-group">
+                    <button className="acr-group-h" aria-expanded={open}
+                      onClick={() => setOpenGroups(prev => { const next = new Set(prev); if (open) next.delete(i); else next.add(i); return next; })}>
+                      <span className="acr-chev">{open ? '▾' : '▸'}</span>
+                      <b>{String(g.keyword).toUpperCase()}</b>
+                      <Cat id={g.categoryId} catMap={catMap} />
+                      <span className={`acr-amt${g.total > 0 ? ' pos' : ''}`}>{money(g.total)}</span>
+                      <span className="acr-count">{plural(g.rows.length, 'txn')}</span>
+                    </button>
+                    {open && g.rows.map(row => (
+                      <div key={row.id} className="acr-sub-row">
+                        <span className="acr-date">{day(row.transactions.date)}</span>
+                        <span className="acr-sub-desc">{row.transactions.description}</span>
+                        {row.corrected_to && <Cat id={row.transactions.category_id} catMap={catMap} />}
+                        <span className={`acr-amt${row.transactions.amount > 0 ? ' pos' : ''}`}>{money(Number(row.transactions.amount))}</span>
+                        <button className="acr-btn acr-btn-sm" onClick={() => setFixing(fixing === row.id ? null : row.id)}>Wrong?</button>
+                        {fixing === row.id && <Reallocate row={row} options={options} onSave={save} onCancel={() => setFixing(null)} />}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </section>
+          )}
+        </div>
+
+        <aside className="acr-side">
+          {/* ── Rule proposals ── */}
+          <section className="card acr-sec">
+            <div className="acr-sec-h"><h3>Codex proposes rules</h3><span className="acr-right">{report.proposals.length} open</span></div>
+            {report.proposals.length === 0 && <p className="acr-empty">No rule proposals. Codex suggests one when a merchant keeps landing in the same category.</p>}
+            {report.proposals.map(p => (
+              <div key={p.key} className="acr-prop">
+                <div className="acr-prop-h">Contains <code>{p.keyword.toUpperCase()}</code> → <Cat id={p.categoryId} catMap={catMap} /></div>
+                <div className="acr-prop-n"><span>Would match {p.wouldMatch} past</span><span>{p.agree} already {catMap[p.categoryId]?.l}</span></div>
+                <div className="acr-prop-bar"><i style={{ width: `${p.wouldMatch ? (p.agree / p.wouldMatch) * 100 : 0}%` }} /></div>
+                {(p.note || p.moves.length > 0) && (
+                  <div className="acr-prop-why">
+                    <div className="acr-prop-why-l">Why</div>
+                    {p.note && <p>{p.note}</p>}
+                    {p.moves.map(mv => (
+                      <div key={mv.id} className="acr-move">
+                        <span>{shortDay(mv.at)}</span>
+                        <span>{catMap[mv.from]?.l || 'Unallocated'} → {catMap[mv.to]?.l}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="acr-prop-acts">
+                  <button className="acr-btn acr-btn-primary" disabled={busy === `rule:${p.key}`}
+                    onClick={() => run(`rule:${p.key}`, () => r.acceptProposal(p), `Rule saved: ${p.keyword.toUpperCase()} → ${catMap[p.categoryId]?.l}.`)}>Accept rule</button>
+                  <button className="acr-btn" onClick={() => setEditing(p)}>Edit</button>
+                  <button className="acr-btn acr-btn-ghost" disabled={busy === `dis:${p.key}`}
+                    onClick={() => run(`dis:${p.key}`, () => r.dismissProposal(p.rowIds))}>Dismiss</button>
+                </div>
+              </div>
+            ))}
+          </section>
+
+          {/* ── Where it went ── */}
+          {report.whereItWent.length > 0 && (
+            <section className="card acr-sec">
+              <div className="acr-sec-h"><h3>Where it went</h3><span className="acr-note">Spend, excl. transfers</span></div>
+              {report.whereItWent.map(w => (
+                <div key={w.id} className="acr-where">
+                  <span className="acr-where-l"><i style={{ background: w.col }} />{w.label}</span>
+                  <span className="acr-count">{w.count}</span>
+                  <span className="acr-amt">{fmt(w.total)}</span>
+                  <span className="acr-where-bar"><i style={{ width: `${(w.total / maxSpend) * 100}%`, background: w.col }} /></span>
+                </div>
+              ))}
+            </section>
+          )}
+        </aside>
+      </div>
+
+      {editing && (
+        <RuleBuilderModal
+          initialForms={[{ id: editing.key, keyword: editing.keyword, catId: editing.categoryId, catLabel: catMap[editing.categoryId]?.l ?? '',
+            payee: '', amtExact: '', amtMin: '', amtMax: '', direction: '', enabled: true, count: editing.wouldMatch, example: editing.note }]}
+          cats={cats} setCats={setCats} rules={rules} org={org} setRules={setRules} toast={toast}
+          onClose={() => setEditing(null)} />
+      )}
+    </div>
+  );
+}
