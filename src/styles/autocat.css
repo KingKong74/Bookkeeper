@@ -339,18 +339,31 @@
 .acr .acr-sec-toggle-h { margin: 0; font-size: inherit; font-weight: inherit; }
 .acr .acr-sec-title { font-size: 14px; font-weight: 600; color: var(--ink); }
 
-/* New-account suggestions: open to see the grouped transactions, edit the name and type */
-.acr .acr-prop-toggle { width: 100%; background: none; border: 0; padding: 2px 4px; margin: -2px -4px; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: var(--rr); }
-.acr .acr-prop-toggle:hover { background: var(--sand2); }
-.acr .acr-prop-toggle:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(var(--a-rgb), .25); }
-.acr .acr-prop-txns { list-style: none; margin: 10px 0 0; padding: 0; border: 1px solid var(--bd); border-radius: var(--rr); max-height: 260px; overflow-y: auto; }
-.acr .acr-prop-txns li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 6px 8px; font-size: 12px; }
+/* New-account suggestions: the card opens a popout with the grouped transactions */
+.acr .acr-prop-open { display: block; width: calc(100% + 16px); margin: -6px -8px 0; padding: 6px 8px; background: none; border: 0; border-radius: var(--rr); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.acr .acr-prop-open:hover { background: var(--sand2); }
+.acr .acr-prop-open:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(var(--a-rgb), .25); }
+.acr .acr-prop-open .acr-prop-n, .acr .acr-prop-open .acr-prop-why { display: flex; }
+.acr .acr-prop-view { margin-left: auto; font-size: 12px; color: var(--a-tx, var(--a)); }
+.acr .acr-prop-clamp { display: -webkit-box !important; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.45; }
+.acr .acr-pop { width: 620px; max-width: calc(100vw - 32px); max-height: 85vh; display: flex; flex-direction: column; overflow: hidden; outline: none; font-size: 13px; color: var(--ink); }
+.acr .acr-pop .modal-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.acr .acr-pop-sub { font-size: 12px; color: var(--stone); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.acr .acr-pop-body { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.acr .acr-pop-fields { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 10px; }
+.acr .acr-pop-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--stone2); }
+.acr .acr-pop-fields input, .acr .acr-pop-fields select { height: 32px; padding: 0 8px; border: 1px solid var(--bd2); border-radius: var(--rr); background: var(--bg-card); color: var(--ink); font: inherit; font-size: 13px; }
+.acr .acr-pop-fields input:focus-visible, .acr .acr-pop-fields select:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(var(--a-rgb), .25); }
+.acr .acr-pop .acr-why { margin: 0; }
+.acr .acr-pop .acr-prop-why { margin: 0; }
+.acr .acr-pop-list-h { font-size: 12px; font-weight: 600; color: var(--stone2); }
+.acr .acr-pop .acr-prop-txns { margin: 0; max-height: none; }
+.acr .acr-prop-txns { list-style: none; padding: 0; border: 1px solid var(--bd); border-radius: var(--rr); }
+.acr .acr-prop-txns li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 7px 10px; font-size: 12.5px; }
 .acr .acr-prop-txns li + li { border-top: 1px solid var(--bd); }
 .acr .acr-prop-desc { display: flex; flex-direction: column; min-width: 0; }
 .acr .acr-prop-desc > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .acr .acr-prop-desc small { font-size: 11px; color: var(--stone); }
-.acr .acr-prop-edit { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.acr .acr-prop-edit input { flex: 1 1 140px; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--bd2); border-radius: var(--rr); background: var(--bg-card); color: var(--ink); font: inherit; font-size: 12.5px; }
-.acr .acr-prop-edit .acr-why { flex-basis: 100%; }
-.acr .acr-prop-edit .acr-prop-acts { flex-basis: 100%; margin-top: 4px; }
-.acr .acr-prop-edit select { height: 28px; min-width: 100px; padding: 0 6px; border: 1px solid var(--bd2); border-radius: var(--rr); background: var(--bg-card); color: var(--ink); font: inherit; font-size: 12.5px; }
+.acr .acr-pop-foot { align-items: center; }
+.acr .acr-pop-gap { flex: 1; }
+@media (max-width: 560px) { .acr .acr-pop-fields { grid-template-columns: 1fr; } }
