@@ -11,6 +11,7 @@ import { supabase, upsertPayee } from '../../lib/supabase';
 import { CodexAllocation } from './CodexAllocation';
 import { CodexReport } from './CodexReport';
 import { CodexSettings } from './CodexSettings';
+import { CodexRuntime } from './CodexRuntime';
 import { useCodexReport } from '../../hooks/useCodexReport';
 
 export function AutoCategorise({ onNavigate }) {
@@ -109,6 +110,7 @@ export function AutoCategorise({ onNavigate }) {
         : <CodexReport key={org?.id} report={report} />)}
       {report.loadError && <p role="status" style={{ color: 'var(--stone)' }}>Could not load the Codex report. Retrying automatically.</p>}
       {report.unavailable && queue}
+      <CodexRuntime key={`runtime-${org?.id}`} />
       <CodexSettings key={`settings-${org?.id}`} onNavigate={onNavigate} rows={report.rows} onRemember={report.setRemembered} />
     </div>
   );
