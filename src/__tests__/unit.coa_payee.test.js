@@ -177,11 +177,14 @@ describe('GL — └ corner icon removed from sub-accounts', () => {
 
 // ── COA reparenting ───────────────────────────────────────────────────────────
 describe('COA — reparenting existing accounts', () => {
-  it('source has parent selector in the edit form', async () => {
+  it('edit form offers no new sub-accounts: grouping is done in the report layout', async () => {
     const fs = await import('fs');
     const src = fs.readFileSync(new URL('../views/Accounting/ChartOfAccounts/index.jsx', import.meta.url), 'utf-8') + '\n' + fs.readFileSync(new URL('../views/Accounting/ChartOfAccounts/useCOA.js', import.meta.url), 'utf-8') + '\n' + fs.readFileSync(new URL('../views/Accounting/ChartOfAccounts/COAModals.jsx', import.meta.url), 'utf-8') + '\n' + fs.readFileSync(new URL('../views/Accounting/ChartOfAccounts/COATable.jsx', import.meta.url), 'utf-8') + '\n' + fs.readFileSync(new URL('../views/Accounting/ChartOfAccounts/COADrillPanel.jsx', import.meta.url), 'utf-8');
-    expect(src).toContain('Top-level (no parent)');
-    expect(src).toContain('moved under new parent') || expect(src).toContain('newParentId');
+    const modal = fs.readFileSync(new URL('../views/Accounting/ChartOfAccounts/COAModals.jsx', import.meta.url), 'utf-8');
+    expect(modal).not.toContain('Top-level (no parent)');
+    expect(modal).toContain('Edit layout');
+    expect(modal).toContain('Make it a top-level account');
+    expect(src).toContain('newParentId');
   });
 
   it('source handles newParentId !== oldParentId in update branch', async () => {

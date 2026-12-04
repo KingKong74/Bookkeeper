@@ -153,14 +153,20 @@ export function EditAccountModal({ editingId, form, setForm, cats, PALETTE, onCl
             </div>
             <div className="field" style={{ marginBottom:0 }}><label>Account name</label><input type="text" value={form.label||''} onChange={e=>f('label',e.target.value)} placeholder="e.g. Motor Vehicle Expenses"/></div>
           </div>
-          <div className="field">
-            <label>Parent account <span style={{ fontWeight:400, color:'var(--stone)' }}>(optional)</span></label>
-            <select value={form.parent_id||''} onChange={e=>{const pid=e.target.value||null;f('parent_id',pid);if(pid){const par=(cats||[]).find(p=>p.id===pid);if(par?.code){const cur=(form.code||'').replace(/.*\//,'');f('code',par.code+'/'+cur.padStart(3,'0'));}}else if((form.code||'').includes('/'))f('code',(form.code||'').split('/')[1]);}}>
-              <option value="">— Top-level (no parent) —</option>
-              {(cats||[]).filter(p=>p.id!==editingId&&!p.parent_id&&p.is_active!==false).sort((a,b)=>(parseInt(a.code)||9999)-(parseInt(b.code)||9999)).map(p=><option key={p.id} value={p.id}>{p.code?p.code+'  ':''}{p.l}</option>)}
-            </select>
-            {form.parent_id&&editingId!=='new'&&<div style={{ marginTop:4, fontSize:11, color:'var(--a2)', background:'var(--al)', padding:'4px 8px', borderRadius:'var(--rr)' }}>↪ Moving under new parent. Transactions stay assigned to this account.</div>}
-          </div>
+          {form.parent_id ? (
+            <div className="field">
+              <label>Parent account</label>
+              <div style={{ fontSize:12, color:'var(--stone)' }}>
+                This is a sub-account of {(cats||[]).find(p=>p.id===form.parent_id)?.l || 'another account'}.{' '}
+                <button type="button" className="btn-ghost" style={{ padding:0, fontSize:12, textDecoration:'underline' }}
+                  onClick={()=>{f('parent_id',null);if((form.code||'').includes('/'))f('code','');}}>Make it a top-level account</button>
+              </div>
+            </div>
+          ) : (
+            <p style={{ fontSize:11.5, color:'var(--stone)', margin:'0 0 12px' }}>
+              To group accounts under a heading with a subtotal, use <b>Edit layout</b> on the Profit and Loss or Balance Sheet.
+            </p>
+          )}
           <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12 }}>
             <div className="field"><label>Type</label>
               <select value={form.type||'expense'} onChange={e=>f('type',e.target.value)}>
