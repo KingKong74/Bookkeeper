@@ -19,6 +19,7 @@ export function AutoCategorise({ onNavigate }) {
     org, merchantHints, orgSettings, PALETTE } = useApp();
   const codex = useCodexReviews();
   const report = useCodexReport();
+  const [tab, setTab] = useLocalStorage('ledger.autocat.tab', 'report');
   const [dismissed, setDismissed] = useLocalStorage(`ledger.suggestions.dismissed.${org?.id}`, []);
   const matches = useMemo(() => {
     const seen = new Set([...dismissed, ...codex.reviews
@@ -103,15 +104,53 @@ export function AutoCategorise({ onNavigate }) {
       codex={codex} matches={matches} approvePayees={approvePayees}
       dismissMatch={review => setDismissed(previous => [...new Set([...previous, review.transaction_id])])} />
   );
+  const openFlags = report.rows.filter(row => row.method === 'flagged' && !row.reviewed_at && !row.corrected_to).length;
+  const tabs = [
+    { id: 'report', label: 'Report', badge: openFlags },
+    { id: 'runtime', label: 'Runtime' },
+    { id: 'agent', label: 'Agent settings' },
+  ];
+  const active = tabs.some(item => item.id === tab) ? tab : 'report';
+  function onTabKey(event) {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = tabs[(tabs.findIndex(item => item.id === active) + step + tabs.length) % tabs.length];
+    setTab(next.id);
+    document.getElementById(`autocat-tab-${next.id}`)?.focus();
+  }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {!report.unavailable && (report.loading
-        ? <p role="status" style={{ color: 'var(--stone)' }}>Loading the Codex report…</p>
-        : <CodexReport key={org?.id} report={report} />)}
-      {report.loadError && <p role="status" style={{ color: 'var(--stone)' }}>Could not load the Codex report. Retrying automatically.</p>}
-      {report.unavailable && queue}
-      <CodexRuntime key={`runtime-${org?.id}`} />
-      <CodexSettings key={`settings-${org?.id}`} onNavigate={onNavigate} rows={report.rows} onRemember={report.setRemembered} />
+      <div className="acct-tab-strip">
+        <div className="acct-tab-inner" role="tablist" aria-label="Auto-categorise" onKeyDown={onTabKey}>
+          {tabs.map(item => (
+            <button key={item.id} id={`autocat-tab-${item.id}`} type="button" role="tab"
+              aria-selected={active === item.id} aria-controls={`autocat-panel-${item.id}`}
+              tabIndex={active === item.id ? 0 : -1}
+              className={`acct-tab-btn${active === item.id ? ' acct-tab-btn--active' : ''}`}
+              onClick={() => setTab(item.id)}>
+              {item.label}
+              {item.badge > 0 && <span className="acct-tab-badge acct-tab-badge--red" aria-label={`${item.badge} open flags`}>{item.badge}</span>}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div id={`autocat-panel-${active}`} role="tabpanel" aria-labelledby={`autocat-tab-${active}`}
+        style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {active === 'report' && (
+          <>
+            {!report.unavailable && (report.loading
+              ? <p role="status" style={{ color: 'var(--stone)' }}>Loading the Codex report…</p>
+              : <CodexReport key={org?.id} report={report} />)}
+            {report.loadError && <p role="status" style={{ color: 'var(--stone)' }}>Could not load the Codex report. Retrying automatically.</p>}
+            {report.unavailable && queue}
+          </>
+        )}
+        {active === 'runtime' && <CodexRuntime key={`runtime-${org?.id}`} />}
+        {active === 'agent' && (
+          <CodexSettings key={`settings-${org?.id}`} onNavigate={onNavigate} rows={report.rows} onRemember={report.setRemembered} />
+        )}
+      </div>
     </div>
   );
 }

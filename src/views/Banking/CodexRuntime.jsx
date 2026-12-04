@@ -39,7 +39,7 @@ export function CodexRuntime() {
       const { data, error } = await supabase.rpc('codex_allocation_status', { target_org: org.id });
       if (!live) return;
       if (error) {
-        // Migration 028 not applied: leave the card out.
+        // Migration 028 not applied.
         if (error.code === 'PGRST202' || error.code === '42883') setUnavailable(true);
         return;
       }
@@ -51,7 +51,8 @@ export function CodexRuntime() {
     return () => { live = false; clearInterval(timer); };
   }, [org?.id, unavailable, fast]);
 
-  if (unavailable || !runtime) return null;
+  if (unavailable) return <p role="status" style={{ color: 'var(--stone)' }}>The runtime report isn't available on this database yet.</p>;
+  if (!runtime) return <p role="status" style={{ color: 'var(--stone)' }}>Loading the runtime report…</p>;
   return <RuntimeCard runtime={runtime} />;
 }
 
@@ -76,7 +77,7 @@ export function RuntimeCard({ runtime }) {
       ? `No batch since ${stamp(runtime.last.finished)}. The worker may be paused for the Codex usage limit, or offline.`
       : 'The worker has not saved a batch yet. Check that it is running.';
   } else {
-    sub = runtime.last ? `Last batch saved ${stamp(runtime.last.finished)}.` : 'Turn the agent on below, or run it on uncategorised transactions.';
+    sub = runtime.last ? `Last batch saved ${stamp(runtime.last.finished)}.` : 'Turn the agent on in Agent settings, or run it on uncategorised transactions there.';
   }
 
   return (

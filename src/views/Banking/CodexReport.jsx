@@ -189,7 +189,7 @@ export function CodexReport({ report: r }) {
             <div className="acr-sub">
               {report.total ? (summary || 'No money moved yet.')
                 : enabled ? 'New Redbark transactions appear here once Codex has allocated them.'
-                  : 'Continuous review is off. Turn it on in Codex settings below, or ask Codex from Transactions.'}
+                  : 'Continuous review is off. Turn it on in Agent settings, or ask Codex from Transactions.'}
             </div>
           </div>
           <div className="acr-head-right">
