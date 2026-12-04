@@ -11,6 +11,8 @@ import { useApp } from '../../context/AppContext';
 import { fmt } from '../../utils/helpers';
 import { buildCodexReport, reportSince, FLAG_LABELS, CONFIDENT } from '../../utils/codexReport';
 import { RuleBuilderModal } from '../../components/RuleBuilderModal';
+import { SimilarFlags } from './SimilarFlags';
+import { similarFlagged } from '../../utils/similarFlags';
 import { suggestAccountCode, nextSubCode, codeTaken } from '../../utils/accountCodes';
 
 const MINUS = '−';
@@ -468,6 +470,7 @@ export function CodexReport({ report: r }) {
   const [editing, setEditing] = useState(null);
   const [flagPage, setFlagPage] = useState(0);
   const [judgePage, setJudgePage] = useState(0);
+  const [similar, setSimilar] = useState(null);  // after Looks right: { row, ids } of look-alikes
 
   const lastReviewedAt = orgSettings?.codexReview?.lastReviewedAt;
   const since = reportSince(lastReviewedAt);
@@ -526,6 +529,12 @@ export function CodexReport({ report: r }) {
   const maxSpend = report.whereItWent[0]?.total || 1;
   const enabled = orgSettings?.codexAllocation?.enabled;
 
+  // Looks right, then offer the flagged ones that look the same.
+  async function looksRight(row) {
+    const matches = similarFlagged(row, report.flagged);
+    if (await run(`ok:${row.id}`, () => r.markReviewed([row.id]))) setSimilar(matches.length ? { row, ids: matches.map(m => m.id) } : null);
+  }
+
   const flagRow = row => {
     const moved = row.corrected_to;
     return (
@@ -539,7 +548,7 @@ export function CodexReport({ report: r }) {
             <>
               {row.transactions.category_id && (
                 <button className="acr-btn acr-btn-ok" disabled={busy === `ok:${row.id}`}
-                  onClick={() => run(`ok:${row.id}`, () => r.markReviewed([row.id]))}>Looks right</button>
+                  onClick={() => looksRight(row)}>Looks right</button>
               )}
               <button className="acr-btn" onClick={() => setFixing(fixing === row.id ? null : row.id)}>
                 {row.transactions.category_id ? 'Wrong?' : 'Allocate…'}
@@ -602,6 +611,8 @@ export function CodexReport({ report: r }) {
                 <h3>Flagged</h3><span className="acr-note">Best guess applied. Check these first.</span>
                 <span className="acr-right">{report.openFlagged} of {report.flagged.length} open</span>
               </div>
+              <SimilarFlags prompt={similar} flagged={report.flagged} catMap={catMap} busy={busy} onClose={() => setSimilar(null)}
+                onConfirm={async ids => { if (await run('similar', () => r.markReviewed(ids), `Marked ${ids.length} more as right.`)) setSimilar(null); }} />
               <Paged rows={report.flagged} page={flagPage} setPage={setFlagPage} render={flagRow} />
             </section>
           )}

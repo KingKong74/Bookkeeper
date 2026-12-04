@@ -385,3 +385,12 @@
 .acr .acr-code b { padding: 0 2px 0 8px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-weight: 400; font-size: 12.5px; color: var(--stone); }
 .acr .acr-pop-fields .acr-code input { flex: 1; min-width: 0; height: 30px; border: 0; padding: 0 8px 0 0; font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
 .acr .acr-pop-fields label > input[maxlength="12"] { font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
+
+/* "Looks right" → confirm similar flagged ones (views/Banking/SimilarFlags.jsx) */
+.acr .acr-similar { margin: 0 16px 10px; padding: 10px 12px; border-radius: var(--rr); background: var(--pos-soft); border: 1px solid var(--bd); font-size: 12.5px; color: var(--ink); }
+.acr .acr-similar p { margin: 0 0 6px; }
+.acr .acr-similar ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.acr .acr-similar li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 8px; padding: 2px 0; color: var(--stone2); font-variant-numeric: tabular-nums; }
+.acr .acr-similar-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.acr .acr-similar-more { display: block !important; font-style: italic; }
+.acr .acr-similar-acts { display: flex; gap: 6px; }
