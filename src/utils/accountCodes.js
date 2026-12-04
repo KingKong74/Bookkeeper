@@ -23,3 +23,19 @@ export function suggestAccountCode(cats, type, label) {
   }
   return '';
 }
+
+/** The next sub-account code under a parent: "820/001", "820/002", … (the chart's convention). */
+export function nextSubCode(cats, parent) {
+  if (!parent?.code) return '';
+  const prefix = String(parent.code).split('/')[0];
+  const used = (cats || []).filter(c => c.parent_id === parent.id && String(c.code || '').startsWith(`${prefix}/`))
+    .map(c => parseInt(String(c.code).split('/')[1], 10)).filter(n => !Number.isNaN(n));
+  const next = used.length ? Math.max(...used) + 1 : 1;
+  return `${prefix}/${String(next).padStart(3, '0')}`;
+}
+
+/** True when another account already uses this code. */
+export function codeTaken(cats, code) {
+  const wanted = String(code || '').trim().toLowerCase();
+  return Boolean(wanted) && (cats || []).some(c => String(c.code || '').trim().toLowerCase() === wanted);
+}

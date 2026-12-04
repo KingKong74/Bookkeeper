@@ -11,6 +11,7 @@ import { useApp } from '../../context/AppContext';
 import { fmt } from '../../utils/helpers';
 import { buildCodexReport, reportSince, FLAG_LABELS, CONFIDENT } from '../../utils/codexReport';
 import { RuleBuilderModal } from '../../components/RuleBuilderModal';
+import { suggestAccountCode, nextSubCode, codeTaken } from '../../utils/accountCodes';
 
 const MINUS = '−';
 const PAGE = 10;
@@ -153,7 +154,7 @@ function Popout({ id, title, sub, fields, footer, onSubmit, onClose, children })
 const slug = key => key.replace(/[^a-z0-9]+/gi, '-');
 
 /** A new account Codex suggests, as a card. Clicking it opens the popout. */
-function AccountProposal({ p, r, catMap, existing, busy, run }) {
+function AccountProposal({ p, r, catMap, cats, options, existing, busy, run }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const count = plural(p.rows.length, 'transaction');
@@ -176,7 +177,7 @@ function AccountProposal({ p, r, catMap, existing, busy, run }) {
         <button className="acr-btn acr-btn-ghost" disabled={busy === `dacct:${p.key}`}
           onClick={() => run(`dacct:${p.key}`, () => r.dismissAccountProposal(p.rowIds))}>Dismiss</button>
       </div>
-      {open && <AccountProposalDialog p={p} r={r} catMap={catMap} existing={existing} busy={busy} run={run} onClose={close} />}
+      {open && <AccountProposalDialog p={p} r={r} catMap={catMap} cats={cats} options={options} existing={existing} busy={busy} run={run} onClose={close} />}
     </div>
   );
 }
@@ -185,13 +186,29 @@ function AccountProposal({ p, r, catMap, existing, busy, run }) {
  * The transactions Codex grouped under a new account, each removable, with the name and type
  * editable. A name that already exists moves the transactions there instead of creating one.
  */
-function AccountProposalDialog({ p, r, catMap, existing, busy, run, onClose }) {
+function AccountProposalDialog({ p, r, catMap, cats, options, existing, busy, run, onClose }) {
+  const [mode, setMode] = useState('new');
   const [name, setName] = useState(p.label);
   const [type, setType] = useState(p.type);
-  const match = existing.get(name.trim().toLowerCase());
+  const [parentId, setParentId] = useState('');
+  const [codeInput, setCodeInput] = useState(null);  // null: follow the suggestion
+  const [targetId, setTargetId] = useState('');
+  const parent = parentId ? catMap[parentId] : null;
+  const kind = parent ? parent.t : type;
+  const suggested = parent ? nextSubCode(cats, parent) : suggestAccountCode(cats, kind, name);
+  const code = codeInput ?? suggested;
+  const prefix = parent?.code ? `${String(parent.code).split('/')[0]}/` : '';
+  const clash = codeTaken(cats, code);
+  const match = mode === 'new' ? existing.get(name.trim().toLowerCase()) : null;
+  const target = mode === 'existing' ? catMap[targetId] : match;
+  const parentDirect = parent ? cats.filter(c => c.parent_id === parent.id).length === 0 : false;
+  const parents = useMemo(() => cats
+    .filter(c => c.is_active !== false && !c.parent_id && c.t === type && c.code)
+    .sort((x, y) => String(x.code).localeCompare(String(y.code), undefined, { numeric: true })), [cats, type]);
   const changed = name.trim() !== p.label || type !== p.type;
   const working = busy === `acct:${p.key}` || busy === `dacct:${p.key}`;
   const count = plural(p.rows.length, 'transaction');
+  const ready = target ? true : mode === 'new' && name.trim() && code.trim() && !clash;
 
   // Close straight away; the card shows it working and a toast says when it is done.
   function act(key, work, done) {
@@ -199,9 +216,10 @@ function AccountProposalDialog({ p, r, catMap, existing, busy, run, onClose }) {
     run(key, work, done);
   }
   function create() {
-    if (!name.trim() || working) return;
-    if (match) act(`acct:${p.key}`, () => r.moveProposalTo(p, match), `Moved ${count} to ${match.l}.`);
-    else act(`acct:${p.key}`, () => r.acceptAccountProposal({ ...p, label: name.trim(), type }), `Created ${name.trim()} and moved ${count}.`);
+    if (!ready || working) return;
+    if (target) act(`acct:${p.key}`, () => r.moveProposalTo(p, target), `Moved ${count} to ${target.l}.`);
+    else act(`acct:${p.key}`, () => r.acceptAccountProposal({ ...p, label: name.trim(), type: kind, code: code.trim(), parentId: parent?.id ?? null }),
+      `Created ${name.trim()} and moved ${count}.`);
   }
 
   return (
@@ -209,19 +227,65 @@ function AccountProposalDialog({ p, r, catMap, existing, busy, run, onClose }) {
       onClose={onClose} onSubmit={create}
       fields={(
         <>
-          <div className="acr-pop-fields">
-            <label>
-              <span>Account name</span>
-              <input type="text" value={name} maxLength={60} onChange={event => setName(event.target.value)} />
-            </label>
-            <label>
-              <span>Type</span>
-              <select value={type} disabled={Boolean(match)} onChange={event => setType(event.target.value)}>
-                {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-            </label>
+          <div className="acr-seg" role="radiogroup" aria-label="Where should these go?">
+            <button type="button" role="radio" aria-checked={mode === 'new'} className={mode === 'new' ? 'on' : ''} onClick={() => setMode('new')}>New account</button>
+            <button type="button" role="radio" aria-checked={mode === 'existing'} className={mode === 'existing' ? 'on' : ''} onClick={() => setMode('existing')}>Existing account</button>
           </div>
-          {match && <p className="acr-why">{match.l} already exists. The transactions will move there and no new account is made.</p>}
+          {mode === 'new' ? (
+            <>
+              <div className="acr-pop-fields">
+                <label>
+                  <span>Account name</span>
+                  <input type="text" value={name} maxLength={60} onChange={event => setName(event.target.value)} />
+                </label>
+                <label>
+                  <span>Type</span>
+                  <select value={kind} disabled={Boolean(match || parent)} onChange={event => { setType(event.target.value); setParentId(''); setCodeInput(null); }}>
+                    {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </label>
+                <label>
+                  <span>Sub-account of</span>
+                  <select value={parentId} disabled={Boolean(match)} onChange={event => { setParentId(event.target.value); setCodeInput(null); }}>
+                    <option value="">None (top level)</option>
+                    {parents.map(c => <option key={c.id} value={c.id}>{c.code}  {c.l}</option>)}
+                  </select>
+                </label>
+                <label>
+                  <span>Code</span>
+                  {parent ? (
+                    <span className="acr-code">
+                      <b>{prefix}</b>
+                      <input type="text" inputMode="numeric" value={code.slice(prefix.length)} maxLength={3} disabled={Boolean(match)}
+                        onChange={event => setCodeInput(prefix + event.target.value.replace(/[^0-9]/g, '').slice(0, 3))} />
+                    </span>
+                  ) : (
+                    <input type="text" value={code} maxLength={12} disabled={Boolean(match)}
+                      onChange={event => setCodeInput(event.target.value.replace(/[^0-9A-Za-z/.-]/g, ''))} />
+                  )}
+                </label>
+              </div>
+              {match && <p className="acr-why">{match.l} already exists. The transactions will move there and no new account is made.</p>}
+              {!match && clash && <p className="acr-why">Code {code} is already used. Choose another.</p>}
+              {!match && parent && parentDirect && (
+                <p className="acr-why">{parent.l} has no sub-accounts yet. Once it has one, only its sub-accounts can be chosen when allocating; anything already in {parent.l} stays there.</p>
+              )}
+            </>
+          ) : (
+            <div className="acr-pop-fields acr-pop-fields-1">
+              <label>
+                <span>Move them to</span>
+                <select value={targetId} onChange={event => setTargetId(event.target.value)}>
+                  <option value="">Choose an account…</option>
+                  {options.map(group => (
+                    <optgroup key={group.type} label={group.label}>
+                      {group.cats.map(c => <option key={c.id} value={c.id}>{c.code ? `${c.code}  ` : ''}{c.l}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
         </>
       )}
       footer={(
@@ -229,14 +293,15 @@ function AccountProposalDialog({ p, r, catMap, existing, busy, run, onClose }) {
           <button type="button" className="acr-btn acr-btn-ghost" disabled={working}
             onClick={() => act(`dacct:${p.key}`, () => r.dismissAccountProposal(p.rowIds))}>Dismiss suggestion</button>
           <span className="acr-pop-gap" />
-          {changed && !match && (
+          {mode === 'new' && changed && !match && (
             <button type="button" className="acr-btn" disabled={!name.trim() || working}
               onClick={() => act(`acct:${p.key}`, () => r.editAccountProposal(p.rowIds, { label: name, type, note: p.note }), 'Suggestion updated.')}>
               Save for later
             </button>
           )}
-          <button type="submit" className="acr-btn acr-btn-primary" disabled={!name.trim() || working}>
-            {busy === `acct:${p.key}` ? 'Working…' : match ? `Move ${p.rows.length} to ${match.l}` : `Create ${name.trim() || 'account'} and move ${p.rows.length}`}
+          <button type="submit" className="acr-btn acr-btn-primary" disabled={!ready || working}>
+            {busy === `acct:${p.key}` ? 'Working…' : target ? `Move ${p.rows.length} to ${target.l}`
+              : mode === 'existing' ? 'Choose an account' : `Create ${name.trim() || 'account'} and move ${p.rows.length}`}
           </button>
         </>
       )}>
@@ -617,7 +682,7 @@ export function CodexReport({ report: r }) {
               <div className="acr-sec-h"><h3>Codex suggests new accounts</h3><span className="acr-right">{report.accountProposals.length} open</span></div>
               <div className="acr-scroll">
               {report.accountProposals.map(p => (
-                <AccountProposal key={p.key} p={p} r={r} catMap={catMap} existing={existing} busy={busy} run={run} />
+                <AccountProposal key={p.key} p={p} r={r} catMap={catMap} cats={cats} options={options} existing={existing} busy={busy} run={run} />
               ))}
               </div>
             </section>

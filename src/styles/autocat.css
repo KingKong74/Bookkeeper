@@ -375,3 +375,13 @@
 .acr .acr-pop-empty { padding: 0; margin: 0; }
 .acr .acr-agree { width: 14px; text-align: center; color: var(--stone); font-size: 12px; }
 .acr .acr-agree.yes { color: var(--pos); }
+/* Account popout: new or existing, sub-account and code */
+.acr .acr-seg { display: inline-flex; align-self: flex-start; padding: 3px; border-radius: 8px; background: var(--sand2); border: 1px solid var(--bd); }
+.acr .acr-seg button { height: 26px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--stone2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.acr .acr-seg button.on { background: var(--bg-card); color: var(--ink); font-weight: 500; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.acr .acr-seg button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(var(--a-rgb), .25); }
+.acr .acr-pop-fixed .acr-pop-fields-1 { grid-template-columns: minmax(0, 1fr); }
+.acr .acr-code { display: flex; align-items: center; height: 32px; border: 1px solid var(--bd2); border-radius: var(--rr); background: var(--bg-card); overflow: hidden; }
+.acr .acr-code b { padding: 0 2px 0 8px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-weight: 400; font-size: 12.5px; color: var(--stone); }
+.acr .acr-pop-fields .acr-code input { flex: 1; min-width: 0; height: 30px; border: 0; padding: 0 8px 0 0; font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
+.acr .acr-pop-fields label > input[maxlength="12"] { font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
