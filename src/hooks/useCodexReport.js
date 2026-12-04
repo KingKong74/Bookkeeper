@@ -94,13 +94,12 @@ export function useCodexReport() {
   };
 
   /** A new account in the chart, with the next free code in its type's range. */
-  const createAccount = async ({ label, type, code: wanted = '', parentId = null }) => {
+  const createAccount = async ({ label, type, code: wanted = '' }) => {
     const name = label.trim();
-    const parent = parentId ? cats.find(c => c.id === parentId) : null;
     const code = String(wanted).trim() || suggestAccountCode(cats, type, name);
     const created = await createCategoryWithCode(org.id, {
-      label: name, type, account_group: parent ? (parent.ac || parent.l) : name,
-      sort_order: parseInt(code, 10) || 0, code, parent_id: parent?.id ?? null,
+      label: name, type, account_group: name,
+      sort_order: parseInt(code, 10) || 0, code, parent_id: null,
     });
     const category = { ...created, l: created.label ?? '', t: created.type ?? '', col: created.colour ?? '#888780', ac: created.account_group ?? '', is_active: true };
     setCats(previous => [...(previous || []), category]);

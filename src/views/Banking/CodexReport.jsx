@@ -212,7 +212,7 @@ function AccountProposalDialog({ p, r, catMap, cats, options, existing, busy, ru
   function create() {
     if (!ready || working) return;
     if (target) act(`acct:${p.key}`, () => r.moveProposalTo(p, target), `Moved ${count} to ${target.l}.`);
-    else act(`acct:${p.key}`, () => r.acceptAccountProposal({ ...p, label: name.trim(), type, code: code.trim(), parentId: null }),
+    else act(`acct:${p.key}`, () => r.acceptAccountProposal({ ...p, label: name.trim(), type, code: code.trim() }),
       `Created ${name.trim()} and moved ${count}.`);
   }
 
