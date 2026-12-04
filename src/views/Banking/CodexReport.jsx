@@ -13,7 +13,7 @@ import { buildCodexReport, reportSince, FLAG_LABELS, CONFIDENT } from '../../uti
 import { RuleBuilderModal } from '../../components/RuleBuilderModal';
 import { SimilarFlags } from './SimilarFlags';
 import { similarFlagged } from '../../utils/similarFlags';
-import { suggestAccountCode, nextSubCode, codeTaken } from '../../utils/accountCodes';
+import { suggestAccountCode, codeTaken } from '../../utils/accountCodes';
 
 const MINUS = '−';
 const PAGE = 10;
@@ -192,21 +192,13 @@ function AccountProposalDialog({ p, r, catMap, cats, options, existing, busy, ru
   const [mode, setMode] = useState('new');
   const [name, setName] = useState(p.label);
   const [type, setType] = useState(p.type);
-  const [parentId, setParentId] = useState('');
   const [codeInput, setCodeInput] = useState(null);  // null: follow the suggestion
   const [targetId, setTargetId] = useState('');
-  const parent = parentId ? catMap[parentId] : null;
-  const kind = parent ? parent.t : type;
-  const suggested = parent ? nextSubCode(cats, parent) : suggestAccountCode(cats, kind, name);
+  const suggested = suggestAccountCode(cats, type, name);
   const code = codeInput ?? suggested;
-  const prefix = parent?.code ? `${String(parent.code).split('/')[0]}/` : '';
   const clash = codeTaken(cats, code);
   const match = mode === 'new' ? existing.get(name.trim().toLowerCase()) : null;
   const target = mode === 'existing' ? catMap[targetId] : match;
-  const parentDirect = parent ? cats.filter(c => c.parent_id === parent.id).length === 0 : false;
-  const parents = useMemo(() => cats
-    .filter(c => c.is_active !== false && !c.parent_id && c.t === type && c.code)
-    .sort((x, y) => String(x.code).localeCompare(String(y.code), undefined, { numeric: true })), [cats, type]);
   const changed = name.trim() !== p.label || type !== p.type;
   const working = busy === `acct:${p.key}` || busy === `dacct:${p.key}`;
   const count = plural(p.rows.length, 'transaction');
@@ -220,7 +212,7 @@ function AccountProposalDialog({ p, r, catMap, cats, options, existing, busy, ru
   function create() {
     if (!ready || working) return;
     if (target) act(`acct:${p.key}`, () => r.moveProposalTo(p, target), `Moved ${count} to ${target.l}.`);
-    else act(`acct:${p.key}`, () => r.acceptAccountProposal({ ...p, label: name.trim(), type: kind, code: code.trim(), parentId: parent?.id ?? null }),
+    else act(`acct:${p.key}`, () => r.acceptAccountProposal({ ...p, label: name.trim(), type, code: code.trim(), parentId: null }),
       `Created ${name.trim()} and moved ${count}.`);
   }
 
@@ -242,36 +234,18 @@ function AccountProposalDialog({ p, r, catMap, cats, options, existing, busy, ru
                 </label>
                 <label>
                   <span>Type</span>
-                  <select value={kind} disabled={Boolean(match || parent)} onChange={event => { setType(event.target.value); setParentId(''); setCodeInput(null); }}>
+                  <select value={type} disabled={Boolean(match)} onChange={event => { setType(event.target.value); setCodeInput(null); }}>
                     {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                   </select>
                 </label>
                 <label>
-                  <span>Sub-account of</span>
-                  <select value={parentId} disabled={Boolean(match)} onChange={event => { setParentId(event.target.value); setCodeInput(null); }}>
-                    <option value="">None (top level)</option>
-                    {parents.map(c => <option key={c.id} value={c.id}>{c.code}  {c.l}</option>)}
-                  </select>
-                </label>
-                <label>
                   <span>Code</span>
-                  {parent ? (
-                    <span className="acr-code">
-                      <b>{prefix}</b>
-                      <input type="text" inputMode="numeric" value={code.slice(prefix.length)} maxLength={3} disabled={Boolean(match)}
-                        onChange={event => setCodeInput(prefix + event.target.value.replace(/[^0-9]/g, '').slice(0, 3))} />
-                    </span>
-                  ) : (
-                    <input type="text" value={code} maxLength={12} disabled={Boolean(match)}
-                      onChange={event => setCodeInput(event.target.value.replace(/[^0-9A-Za-z/.-]/g, ''))} />
-                  )}
+                  <input type="text" value={code} maxLength={12} disabled={Boolean(match)}
+                    onChange={event => setCodeInput(event.target.value.replace(/[^0-9A-Za-z/.-]/g, ''))} />
                 </label>
               </div>
               {match && <p className="acr-why">{match.l} already exists. The transactions will move there and no new account is made.</p>}
               {!match && clash && <p className="acr-why">Code {code} is already used. Choose another.</p>}
-              {!match && parent && parentDirect && (
-                <p className="acr-why">{parent.l} has no sub-accounts yet. Once it has one, only its sub-accounts can be chosen when allocating; anything already in {parent.l} stays there.</p>
-              )}
             </>
           ) : (
             <div className="acr-pop-fields acr-pop-fields-1">
