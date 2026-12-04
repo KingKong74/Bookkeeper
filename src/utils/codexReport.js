@@ -39,21 +39,22 @@ export function buildCodexReport({ rows = [], cats = [], txns = [], rules = [], 
     flagged: fresh.filter(row => row.method === 'flagged').length,
   };
 
-  // Flagged: this window's, plus any older one still open.
+  // Flagged: only those still open. Checked ("Looks right") or moved rows are done.
   const flagged = rows
-    .filter(row => row.method === 'flagged' && (time(row.allocated_at) > since || !resolved(row)))
+    .filter(row => row.method === 'flagged' && !resolved(row))
     .sort(byDate)
     .map(row => ({ ...row, open: !resolved(row) }));
 
   // Codex judgement: lowest confidence first; the confident tail is only counted.
-  const judged = fresh.filter(row => row.method === 'codex')
+  // Checked ("Looks right") or moved rows are done: only what is left to review is listed.
+  const judged = fresh.filter(row => row.method === 'codex' && !resolved(row))
     .sort((a, b) => (a.confidence ?? -1) - (b.confidence ?? -1) || byDate(a, b));
   const judgement = judged.filter(row => row.confidence == null || row.confidence < CONFIDENT);
   const confidentCount = judged.length - judgement.length;
 
   // Applied by saved rules, one group per rule.
   const groups = new Map();
-  for (const row of fresh.filter(r => r.method === 'rule')) {
+  for (const row of fresh.filter(r => r.method === 'rule' && !resolved(r))) {
     const key = lower(row.rule_keyword) || '(rule)';
     if (!groups.has(key)) groups.set(key, { keyword: row.rule_keyword || 'Saved rule', categoryId: current(row) ?? row.category_id, total: 0, rows: [] });
     const group = groups.get(key);
