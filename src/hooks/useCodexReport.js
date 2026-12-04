@@ -130,6 +130,37 @@ export function useCodexReport() {
     await markReviewed([row.id]);
   };
 
+  /**
+   * Move many rows to one category in a single call (recategorise_transactions, migration 029).
+   * Falls back to one at a time if that function isn't on the database yet.
+   */
+  const moveRows = async (list, category) => {
+    const moved = new Set();
+    for (const part of chunks(list, 500)) {
+      const { data, error } = await supabase.rpc('recategorise_transactions', {
+        target_org: org.id,
+        picks: part.map(row => ({ transaction_id: row.transaction_id, category_id: category.id })),
+      });
+      if (error) {
+        if (error.code !== 'PGRST202' && error.code !== '42883') throw error;
+        for (const row of part) await reallocate(row, category.id, category);
+        continue;
+      }
+      for (const id of data?.accepted ?? []) moved.add(id);
+    }
+    if (!moved.size) return;
+    const at = new Date().toISOString();
+    setTxns(previous => previous.map(t => (moved.has(t.id) ? { ...t, cat: category.id, category_id: category.id } : t)));
+    patch(list.filter(row => moved.has(row.transaction_id)).map(row => row.id), r => ({
+      ...r,
+      transactions: { ...r.transactions, category_id: category.id },
+      corrected_to: category.id === r.category_id ? null : category.id,
+      corrected_at: category.id === r.category_id ? null : at,
+      reviewed_at: r.reviewed_at || at,
+    }));
+    if (moved.size < list.length) throw new Error(`${list.length - moved.size} could not be moved.`);
+  };
+
   const dismissProposal = async rowIds => {
     for (const part of chunks(rowIds)) {
       const { error } = await supabase.from('codex_allocations').update({ proposal: null })
@@ -185,7 +216,7 @@ export function useCodexReport() {
   /** Create the account Codex suggested and move its transactions there. */
   const acceptAccountProposal = async proposal => {
     const category = await createAccount(proposal);
-    for (const row of proposal.rows) await reallocate(row, category.id, category);
+    await moveRows(proposal.rows, category);
     await dismissAccountProposal(proposal.rowIds);
     return category;
   };
@@ -203,7 +234,7 @@ export function useCodexReport() {
 
   /** Move a suggestion's transactions to an account that already exists instead. */
   const moveProposalTo = async (proposal, category) => {
-    for (const row of proposal.rows) await reallocate(row, category.id, category);
+    await moveRows(proposal.rows, category);
     await dismissAccountProposal(proposal.rowIds);
   };
 

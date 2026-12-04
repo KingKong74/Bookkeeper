@@ -171,7 +171,7 @@ function AccountProposal({ p, r, catMap, existing, busy, run }) {
       <div className="acr-prop-acts">
         <button className="acr-btn acr-btn-primary" disabled={busy === `acct:${p.key}`}
           onClick={() => run(`acct:${p.key}`, () => r.acceptAccountProposal(p), `Created ${p.label} and moved ${count}.`)}>
-          {busy === `acct:${p.key}` ? 'Creating…' : `Create and move ${p.rows.length}`}
+          {busy === `acct:${p.key}` ? 'Moving…' : `Create and move ${p.rows.length}`}
         </button>
         <button className="acr-btn acr-btn-ghost" disabled={busy === `dacct:${p.key}`}
           onClick={() => run(`dacct:${p.key}`, () => r.dismissAccountProposal(p.rowIds))}>Dismiss</button>
@@ -193,8 +193,10 @@ function AccountProposalDialog({ p, r, catMap, existing, busy, run, onClose }) {
   const working = busy === `acct:${p.key}` || busy === `dacct:${p.key}`;
   const count = plural(p.rows.length, 'transaction');
 
-  async function act(key, work, done) {
-    if (await run(key, work, done)) onClose();
+  // Close straight away; the card shows it working and a toast says when it is done.
+  function act(key, work, done) {
+    onClose();
+    run(key, work, done);
   }
   function create() {
     if (!name.trim() || working) return;
@@ -302,8 +304,10 @@ function RuleProposalDialog({ p, r, catMap, options, txns, busy, run, onClose, o
   const working = busy === `rule:${p.key}` || busy === `dis:${p.key}`;
   const category = catMap[categoryId];
 
-  async function act(key, work, done) {
-    if (await run(key, work, done)) onClose();
+  // Close straight away; the card shows it working and a toast says when it is done.
+  function act(key, work, done) {
+    onClose();
+    run(key, work, done);
   }
   function accept() {
     if (word.length < 2 || !category || working) return;
