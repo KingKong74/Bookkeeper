@@ -3,6 +3,7 @@
  * Slide-out / pop-out transaction drill panel with inline re-categorisation.
  */
 import React, { useState } from 'react';
+import { SearchSelect } from '../../components/ui/SearchSelect';
 import { useApp } from '../../context/AppContext';
 import { updateTransaction } from '../../lib/supabase';
 import { postCategoryJournal } from '../../services/journalService';
@@ -18,6 +19,22 @@ export function DrillPanel({ cat, txns, dateFrom, dateTo, onClose, subCatIds=[] 
   const baseTxns=txnsLocal?txns.map(t=>{const ov=txnsLocal.find(x=>x.id===t.id);return ov||t;}):txns;
   const catTxns=filterByDateRange(baseTxns,dateFrom,dateTo).filter(t=>cat._isBankDrill ? t.account_id === cat.id : allIds.has(t.cat)).sort((a,b)=>b.date.localeCompare(a.date));
   const total=catTxns.reduce((s,t)=>s+t.amt,0);
+
+  const destinations = Object.values(catMap)
+    .filter(account => account.is_active !== false)
+    .sort((a, b) => (a.code || '9999').localeCompare(b.code || '9999', undefined, { numeric: true }))
+    .map(account => ({ value: account.id, label: account.code ? `${account.code} · ${account.l}` : account.l }));
+
+  async function moveToAccount(transaction, value) {
+    const categoryId = value || null;
+    if (categoryId === (transaction.cat || null)) return;
+    setTxnsLocal(previous => (previous || txns).map(item =>
+      item.id === transaction.id ? { ...item, cat: categoryId, category_id: categoryId } : item));
+    setEditTxnId(null);
+    await updateTransaction(transaction.id, { category_id: categoryId });
+    const bankAccount = accounts?.find(account => account.id === transaction.account_id);
+    postCategoryJournal(org?.id, transaction, catMap[categoryId] ?? null, bankAccount).catch(() => {});
+  }
 
   const header=(<div style={{ padding:'14px 18px', borderBottom:'0.5px solid var(--bd)', display:'flex', alignItems:'center', gap:12, flexShrink:0 }}>
     <span style={{ width:10, height:10, borderRadius:'50%', background:cat.col, flexShrink:0, display:'inline-block' }}/>
@@ -42,11 +59,11 @@ export function DrillPanel({ cat, txns, dateFrom, dateTo, onClose, subCatIds=[] 
             <td style={{ padding:'8px 10px', fontSize:12 }}>
               <div style={{ overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', maxWidth:popout?400:200 }}>{t.desc}</div>
               {t.payee&&<div style={{ fontSize:11, color:'var(--stone)' }}>{t.payee}</div>}
-              {isEditing&&(<div style={{ marginTop:6, display:'flex', gap:6 }} onClick={e=>e.stopPropagation()}>
-                <select defaultValue={t.cat||''} onChange={async e=>{const catId=e.target.value||null;setTxnsLocal(prev=>(prev||txns).map(x=>x.id===t.id?{...x,cat:catId,category_id:catId}:x));setEditTxnId(null);await updateTransaction(t.id,{category_id:catId});const acct=t.account_id?(accounts||[]).find(a=>a.id===t.account_id):null;const newCat=catId?catMap[catId]:null;postCategoryJournal(org?.id,t,newCat,acct).catch(()=>{});}} style={{ fontSize:11,padding:'3px 6px',border:'0.5px solid var(--bd2)',borderRadius:'var(--rr)',background:'var(--sand)',maxWidth:200 }}>
-                  <option value="">— unassign —</option>
-                  {Object.values(catMap).filter(c=>c.is_active!==false).sort((a,b)=>(parseInt(a.code)||9999)-(parseInt(b.code)||9999)).map(c=><option key={c.id} value={c.id}>{c.code?c.code+' ':''}{c.l}</option>)}
-                </select>
+              {isEditing&&(<div style={{ marginTop:6, display:'flex', alignItems:'flex-start', gap:6 }} onClick={e=>e.stopPropagation()}>
+                <SearchSelect inline label="Move to account" value={t.cat || ''}
+                  onChange={value => moveToAccount(t, value)} options={destinations}
+                  placeholder="Search by account name or code…" emptyLabel="— unassign —"
+                  style={{ flex:1, minWidth:0 }} />
                 <button onClick={()=>setEditTxnId(null)} style={{ fontSize:11,padding:'3px 8px',border:'0.5px solid var(--bd2)',borderRadius:'var(--rr)',background:'var(--sand)',cursor:'pointer' }}>Cancel</button>
               </div>)}
             </td>

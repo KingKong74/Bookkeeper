@@ -3,6 +3,7 @@
  * Slide-out panel showing transactions for a selected account.
  */
 import React, { useState } from 'react';
+import { SearchSelect } from '../../../components/ui/SearchSelect';
 import { updateTransaction } from '../../../lib/supabase';
 import { filterByDateRange, fmt } from '../../../utils/helpers';
 
@@ -44,8 +45,14 @@ export function COADrillPanel({ cat, txns, setTxns, cats, dateFrom, dateTo, onCl
     setEditId(null);
   }
 
-  const sortedCats = (type) => (cats || []).filter(c2 => c2.id !== cat.id && c2.t === type && c2.is_active !== false)
-    .sort((a, b) => (parseInt(a.code) || 9999) - (parseInt(b.code) || 9999));
+  const destinations = CAT_TYPE_ORDER.flatMap(type => (cats || [])
+    .filter(account => account.id !== cat.id && account.t === type && account.is_active !== false)
+    .sort((a, b) => (a.code || '9999').localeCompare(b.code || '9999', undefined, { numeric: true }))
+    .map(account => ({
+      value: account.id,
+      label: account.code ? `${account.code} · ${account.l}` : account.l,
+      group: CAT_TYPE_LABELS[type],
+    })));
 
   return (
     <div style={{ position:'fixed', top:0, right:0, bottom:0, width:520, background:'var(--sand)', boxShadow:'-4px 0 24px rgba(42,36,32,0.15)', zIndex:800, display:'flex', flexDirection:'column', borderLeft:'0.5px solid var(--bd2)' }}>
@@ -77,10 +84,9 @@ export function COADrillPanel({ cat, txns, setTxns, cats, dateFrom, dateTo, onCl
           <span style={{ fontSize:11.5, color:'var(--stone)' }}>{selected.size > 0 ? `${selected.size} of ${catTxns.length} selected` : `${catTxns.length} transactions`}</span>
           {selected.size > 0 && (
             <>
-              <select value={bulkCat} onChange={e => setBulkCat(e.target.value)} style={{ fontSize:12, padding:'4px 8px', border:'0.5px solid var(--bd2)', borderRadius:'var(--rr)', background:'var(--sand)', fontFamily:'var(--font-sans)', flex:1, minWidth:140 }}>
-                <option value="">Move to account…</option>
-                {CAT_TYPE_ORDER.map(type => { const grp = sortedCats(type); if (!grp.length) return null; return <optgroup key={type} label={CAT_TYPE_LABELS[type]}>{grp.map(c2 => <option key={c2.id} value={c2.id}>{c2.code ? `${c2.code} · ` : ''}{c2.l}</option>)}</optgroup>; })}
-              </select>
+              <SearchSelect inline label="Move to account" value={bulkCat} onChange={setBulkCat}
+                options={destinations} placeholder="Search by account name or code…" emptyLabel="Move to account…"
+                style={{ flex:1, minWidth:140 }} />
               <button className="btn btn-a btn-sm" onClick={bulkRecategorise} disabled={!bulkCat}>Move {selected.size}</button>
               <button className="btn btn-sm" onClick={clearSel}>Clear</button>
             </>
@@ -100,10 +106,9 @@ export function COADrillPanel({ cat, txns, setTxns, cats, dateFrom, dateTo, onCl
                   <input value={editNote} onChange={e => setEditNote(e.target.value)} placeholder="Note (optional)" style={{ width:'100%', padding:'4px 8px', fontSize:12, border:'0.5px solid var(--bd2)', borderRadius:'var(--rr)', marginBottom:6, fontFamily:'var(--font-sans)' }} />
                   <div style={{ marginBottom:8 }}>
                     <label style={{ fontSize:11, color:'var(--stone)', fontWeight:500, display:'block', marginBottom:3 }}>Re-categorise to</label>
-                    <select value={editCat} onChange={e => setEditCat(e.target.value)} style={{ width:'100%', padding:'5px 8px', fontSize:12, border:'0.5px solid var(--bd2)', borderRadius:'var(--rr)', background:'var(--sand)', fontFamily:'var(--font-sans)', color:'var(--ink)' }}>
-                      <option value="">— Keep current ({cat.l}) —</option>
-                      {CAT_TYPE_ORDER.map(type => { const group = (cats||[]).filter(c2=>c2.id!==cat.id&&c2.t===type).sort((a,b)=>(a.sort_order||0)-(b.sort_order||0)); if (!group.length) return null; return <optgroup key={type} label={CAT_TYPE_LABELS[type]}>{group.map(c2=><option key={c2.id} value={c2.id}>{c2.code?`${c2.code} · `:''}{c2.l}</option>)}</optgroup>; })}
-                    </select>
+                    <SearchSelect inline label="Re-categorise to" value={editCat} onChange={setEditCat}
+                      options={destinations} placeholder="Search by account name or code…"
+                      emptyLabel={`Keep current (${cat.l})`} />
                   </div>
                   <div style={{ display:'flex', gap:6 }}>
                     <button className="btn btn-a btn-sm" onClick={() => saveEdit(t)}>Save</button>
