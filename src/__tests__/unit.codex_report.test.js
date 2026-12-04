@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildCodexReport, reportSince } from '../utils/codexReport';
-import { reviewByRule, ruleMatches, applyAgentSettings } from '../../scripts/lib/codexRules.mjs';
+import { reviewByRule, ruleMatches, applyAgentSettings, usageLimitResumeAt } from '../../scripts/lib/codexRules.mjs';
 
 const NOW = Date.parse('2026-12-04T09:00:00+10:00');
 const at = days => new Date(NOW - days * 864e5).toISOString();
@@ -146,5 +146,25 @@ describe('Worker agent settings', () => {
   it('drops rule proposals when proposeRules is off', () => {
     const [a] = applyAgentSettings([codex], { proposeRules: false });
     expect(a).toMatchObject({ proposal_keyword: '', proposal_category_id: null, rule_note: '' });
+  });
+});
+
+describe('Worker usage-limit pause', () => {
+  const now = new Date(2026, 11, 4, 12, 45);
+  const message = 'ERROR: You’ve hit your usage limit. Upgrade to Pro … or try again at 3:30 PM.';
+
+  it('waits until the time Codex gives, plus a minute', () => {
+    const at = usageLimitResumeAt(message, now);
+    expect([at.getDate(), at.getHours(), at.getMinutes()]).toEqual([4, 15, 31]);
+  });
+
+  it('rolls over to tomorrow when that time has passed', () => {
+    const at = usageLimitResumeAt(message.replace('3:30 PM', '9:05 AM'), now);
+    expect([at.getDate(), at.getHours(), at.getMinutes()]).toEqual([5, 9, 6]);
+  });
+
+  it('waits 30 minutes when no time is given, and ignores other errors', () => {
+    expect(usageLimitResumeAt('You have hit your usage limit.', now) - now).toBe(30 * 60_000);
+    expect(usageLimitResumeAt('stream disconnected', now)).toBeNull();
   });
 });

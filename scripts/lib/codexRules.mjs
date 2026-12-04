@@ -67,3 +67,21 @@ export function applyAgentSettings(reviews, agent = {}) {
     return next;
   });
 }
+
+/**
+ * When Codex's output says the usage limit is reached, the time to try again: its "try again at
+ * 3:30 PM" (this machine's local time) plus a minute, or in 30 minutes if no time is given.
+ * Null when the output is not about the usage limit.
+ */
+export function usageLimitResumeAt(output, now = new Date()) {
+  if (!/usage limit/i.test(output)) return null;
+  const match = output.match(/try again at\s+(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+  if (!match) return new Date(now.getTime() + 30 * 60_000);
+  let hour = Number(match[1]) % 12;
+  if (!match[3]) hour = Number(match[1]);
+  else if (match[3].toUpperCase() === 'PM') hour += 12;
+  const at = new Date(now);
+  at.setHours(hour, Number(match[2]) + 1, 0, 0);
+  if (at <= now) at.setDate(at.getDate() + 1);
+  return at;
+}
