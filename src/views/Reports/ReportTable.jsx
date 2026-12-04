@@ -105,9 +105,11 @@ export function Amount({ value, onOpen, title }) {
 }
 
 /** The statement: a header row of column labels, then rows. */
-export function Statement({ columns, labelHeader = '', children }) {
+/** `fit`: squeeze comparison columns into the standard page (P&L, Balance Sheet); off for a wide page. */
+export function Statement({ columns, labelHeader = '', fit = true, children }) {
+  const size = fit && columns.length > 2 ? ` xr-n${Math.min(columns.length, 4)}` : '';
   return (
-    <div className={`xr xr-n${Math.min(columns.length, 5)}`} role="table" style={{ '--xr-cols': columns.length }}>
+    <div className={`xr${size}`} role="table" style={{ '--xr-cols': columns.length }}>
       <div className="xr-row xr-head" role="row">
         <span role="columnheader">{labelHeader}</span>
         {columns.map((column, index) => <span key={index} role="columnheader" title={column.title}>{column.label}</span>)}

@@ -100,8 +100,8 @@ export function TrialBalance() {
       {hasJournals
         ? <BalanceAlert balanced={balanced} okText="Trial balance is balanced: debits equal credits." warnText={`Trial balance is out by ${fmt(Math.abs(debits - credits))}.`} />
         : <div className="xr-hint">Categorise transactions to generate journal entries. Until then this shows transaction totals.</div>}
-      <A4Paper title="Trial Balance" subtitle={`For the period ${rangeText(dateFrom, dateTo)}`}>
-        <Statement columns={columns} labelHeader="Account">
+      <A4Paper title="Trial Balance" wide={periods.length > 2} subtitle={`For the period ${rangeText(dateFrom, dateTo)}`}>
+        <Statement columns={columns} labelHeader="Account" fit={periods.length <= 2}>
           {rows.length === 0 && <div className="xr-note">No categorised transactions in this period.</div>}
           {rows.map(row => <Line key={row.key} label={row.label} values={row.values} open={open(row)} indent={0} />)}
           {rows.length > 0 && <Total label="Total" values={totals} indent={0} grand />}
