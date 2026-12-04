@@ -118,7 +118,9 @@ export function CodexReport({ report: r }) {
   const { cats, setCats, catMap, txns, rules, setRules, org, orgSettings, toast } = useApp();
   const [fixing, setFixing] = useState(null);
   const [busy, setBusy] = useState('');
-  const [openGroups, setOpenGroups] = useState(() => new Set([0]));
+  const [openGroups, setOpenGroups] = useState(() => new Set());
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [rulePage, setRulePage] = useState(0);
   const [editing, setEditing] = useState(null);
   const [flagPage, setFlagPage] = useState(0);
   const [judgePage, setJudgePage] = useState(0);
@@ -283,16 +285,20 @@ export function CodexReport({ report: r }) {
           {/* ── Applied by saved rules ── */}
           {report.ruleGroups.length > 0 && (
             <section className="card acr-sec">
-              <div className="acr-sec-h">
-                <h3>Applied by saved rules</h3>
-                <span className="acr-note">{plural(counts.rule, 'transaction')} · {plural(report.ruleCount, 'rule')}</span>
-              </div>
-              {report.ruleGroups.map((g, i) => {
-                const open = openGroups.has(i);
+              <h3 className="acr-sec-toggle-h">
+                <button type="button" className="acr-sec-h acr-sec-toggle" aria-expanded={rulesOpen} aria-controls="acr-rule-groups"
+                  onClick={() => setRulesOpen(open => !open)}>
+                  <span className="acr-chev" aria-hidden="true">{rulesOpen ? '▾' : '▸'}</span>
+                  <span className="acr-sec-title">Applied by saved rules</span>
+                  <span className="acr-note">{plural(counts.rule, 'transaction')} · {plural(report.ruleCount, 'rule')}</span>
+                </button>
+              </h3>
+              {rulesOpen && <div id="acr-rule-groups"><Paged rows={report.ruleGroups} page={rulePage} setPage={setRulePage} render={g => {
+                const open = openGroups.has(g.keyword);
                 return (
                   <div key={g.keyword} className="acr-group">
                     <button className="acr-group-h" aria-expanded={open}
-                      onClick={() => setOpenGroups(prev => { const next = new Set(prev); if (open) next.delete(i); else next.add(i); return next; })}>
+                      onClick={() => setOpenGroups(prev => { const next = new Set(prev); if (open) next.delete(g.keyword); else next.add(g.keyword); return next; })}>
                       <span className="acr-chev">{open ? '▾' : '▸'}</span>
                       <b>{String(g.keyword).toUpperCase()}</b>
                       <Cat id={g.categoryId} catMap={catMap} />
@@ -311,7 +317,7 @@ export function CodexReport({ report: r }) {
                     ))}
                   </div>
                 );
-              })}
+              }} /></div>}
             </section>
           )}
         </div>
