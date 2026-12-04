@@ -139,6 +139,17 @@ export function useCodexReport() {
     patch(rowIds, row => ({ ...row, proposal: null }));
   };
 
+  /** Change a proposed rule's keyword or category. Matching another proposal merges the two. */
+  const editProposal = async (rowIds, { keyword, categoryId, note = null }) => {
+    const value = { keyword: keyword.trim().toLowerCase().slice(0, 80), category_id: categoryId, note: note || null };
+    for (const part of chunks(rowIds)) {
+      const { error } = await supabase.from('codex_allocations').update({ proposal: value })
+        .eq('org_id', org.id).in('id', part);
+      if (error) throw error;
+    }
+    patch(rowIds, row => ({ ...row, proposal: value }));
+  };
+
   const acceptProposal = async proposal => {
     const created = await createRule(org.id, {
       keyword: proposal.keyword.trim().toLowerCase(),
@@ -206,7 +217,7 @@ export function useCodexReport() {
 
   return {
     rows, loading, unavailable, loadError, markReviewed, markAllReviewed, reallocate, reallocateToNew,
-    dismissProposal, acceptProposal, dismissAccountProposal, acceptAccountProposal, editAccountProposal, moveProposalTo, setRemembered,
+    dismissProposal, acceptProposal, editProposal, dismissAccountProposal, acceptAccountProposal, editAccountProposal, moveProposalTo, setRemembered,
   };
 }
 

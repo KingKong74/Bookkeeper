@@ -367,3 +367,11 @@
 .acr .acr-pop-foot { align-items: center; }
 .acr .acr-pop-gap { flex: 1; }
 @media (max-width: 560px) { .acr .acr-pop-fields { grid-template-columns: 1fr; } }
+/* The popout's fields stay in view: they sit between the title and the scrolling body. */
+.acr .acr-pop-fixed { flex: none; padding: 14px 16px 12px; border-bottom: 1px solid var(--bd); display: flex; flex-direction: column; gap: 8px; }
+.acr .acr-pop-fixed .acr-pop-fields { grid-template-columns: minmax(0, 1fr) 220px; }
+.acr .acr-prop-open .acr-prop-bar { display: block; }
+.acr .acr-prop-open .acr-prop-h code { white-space: nowrap; }
+.acr .acr-pop-empty { padding: 0; margin: 0; }
+.acr .acr-agree { width: 14px; text-align: center; color: var(--stone); font-size: 12px; }
+.acr .acr-agree.yes { color: var(--pos); }
