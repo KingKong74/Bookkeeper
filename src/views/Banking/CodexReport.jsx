@@ -114,6 +114,93 @@ function Desc({ row, children }) {
   );
 }
 
+/**
+ * A new account Codex suggests. Click the name to see the transactions it grouped; Edit renames
+ * or retypes it (a name that already exists moves them there instead).
+ */
+function AccountProposal({ p, r, catMap, existing, busy, run }) {
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(p.label);
+  const [type, setType] = useState(p.type);
+  const match = existing.get(name.trim().toLowerCase());
+  const count = plural(p.rows.length, 'transaction');
+  const listId = `acr-acct-${p.key.replace(/[^a-z0-9]+/gi, '-')}`;
+
+  function save(event) {
+    event.preventDefault();
+    if (!name.trim()) return;
+    if (match) {
+      run(`acct:${p.key}`, () => r.moveProposalTo(p, match), `Moved ${count} to ${match.l}.`);
+    } else {
+      run(`acct:${p.key}`, () => r.editAccountProposal(p.rowIds, { label: name, type, note: p.note }), 'Suggestion updated.');
+      setEditing(false);
+    }
+  }
+
+  return (
+    <div className="acr-prop">
+      <button type="button" className="acr-prop-h acr-prop-toggle" aria-expanded={open} aria-controls={listId}
+        onClick={() => setOpen(value => !value)}>
+        <span className="acr-chev" aria-hidden="true">{open ? '▾' : '▸'}</span>
+        <b>{p.label}</b><span className="acr-type-pill">{TYPES.find(([v]) => v === p.type)?.[1] || p.type}</span>
+      </button>
+      <div className="acr-prop-n">
+        <span>{count} now in {p.from.map(id => catMap[id]?.l).filter(Boolean).join(', ') || 'no category'}</span>
+        <span>{money(p.total)}</span>
+      </div>
+      {p.note && <div className="acr-prop-why"><p>{p.note}</p></div>}
+
+      {open && (
+        <ul id={listId} className="acr-prop-txns" aria-label={`Transactions for ${p.label}`}>
+          {p.rows.map(row => (
+            <li key={row.id}>
+              <span className="acr-date">{day(row.transactions.date)}</span>
+              <span className="acr-prop-desc">
+                <span title={row.transactions.description}>{row.transactions.description}</span>
+                <small>{catMap[row.transactions.category_id]?.l || 'No category'}</small>
+              </span>
+              <span className={`acr-amt${row.transactions.amount > 0 ? ' pos' : ''}`}>{money(Number(row.transactions.amount))}</span>
+              <button type="button" className="acr-btn acr-btn-ghost acr-btn-sm" title="Leave this one where it is"
+                aria-label={`Remove ${row.transactions.description} from ${p.label}`} disabled={busy === `rm:${row.id}`}
+                onClick={() => run(`rm:${row.id}`, () => r.dismissAccountProposal([row.id]))}>Remove</button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {editing ? (
+        <form className="acr-prop-edit" onSubmit={save}>
+          <input type="text" aria-label="Account name" value={name} maxLength={60} autoFocus
+            onChange={event => setName(event.target.value)} />
+          <select aria-label="Account type" className="acr-type" value={type} disabled={Boolean(match)}
+            onChange={event => setType(event.target.value)}>
+            {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+          {match && <span className="acr-why">{match.l} already exists. Its transactions will move there.</span>}
+          <div className="acr-prop-acts">
+            <button type="submit" className="acr-btn acr-btn-primary" disabled={!name.trim() || busy === `acct:${p.key}`}>
+              {match ? `Move ${p.rows.length} to ${match.l}` : 'Save'}
+            </button>
+            <button type="button" className="acr-btn acr-btn-ghost"
+              onClick={() => { setEditing(false); setName(p.label); setType(p.type); }}>Cancel</button>
+          </div>
+        </form>
+      ) : (
+        <div className="acr-prop-acts">
+          <button className="acr-btn acr-btn-primary" disabled={busy === `acct:${p.key}`}
+            onClick={() => run(`acct:${p.key}`, () => r.acceptAccountProposal(p), `Created ${p.label} and moved ${count}.`)}>
+            {busy === `acct:${p.key}` ? 'Creating…' : `Create and move ${p.rows.length}`}
+          </button>
+          <button className="acr-btn" onClick={() => { setName(p.label); setType(p.type); setEditing(true); }}>Edit</button>
+          <button className="acr-btn acr-btn-ghost" disabled={busy === `dacct:${p.key}`}
+            onClick={() => run(`dacct:${p.key}`, () => r.dismissAccountProposal(p.rowIds))}>Dismiss</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function CodexReport({ report: r }) {
   const { cats, setCats, catMap, txns, rules, setRules, org, orgSettings, toast } = useApp();
   const [fixing, setFixing] = useState(null);
@@ -138,6 +225,13 @@ export function CodexReport({ report: r }) {
       type, label,
       cats: usable.filter(c => (type === 'other' ? !known.has(c.t) : c.t === type)).sort((a, b) => a.l.localeCompare(b.l)),
     })).filter(g => g.cats.length);
+  }, [cats]);
+
+  // Accounts a suggestion can be moved into instead: active, with a type, no children.
+  const existing = useMemo(() => {
+    const parents = new Set(cats.filter(c => c.is_active !== false).map(c => c.parent_id));
+    return new Map(cats.filter(c => c.is_active !== false && c.t && !parents.has(c.id))
+      .map(c => [String(c.l ?? c.label ?? '').trim().toLowerCase(), c]));
   }, [cats]);
 
   async function run(key, work, done) {
@@ -329,22 +423,7 @@ export function CodexReport({ report: r }) {
               <div className="acr-sec-h"><h3>Codex suggests new accounts</h3><span className="acr-right">{report.accountProposals.length} open</span></div>
               <div className="acr-scroll">
               {report.accountProposals.map(p => (
-                <div key={p.key} className="acr-prop">
-                  <div className="acr-prop-h"><b>{p.label}</b><span className="acr-type-pill">{TYPES.find(([v]) => v === p.type)?.[1] || p.type}</span></div>
-                  <div className="acr-prop-n">
-                    <span>{plural(p.rows.length, 'transaction')} now in {p.from.map(id => catMap[id]?.l).filter(Boolean).join(', ') || 'no category'}</span>
-                    <span>{money(p.total)}</span>
-                  </div>
-                  {p.note && <div className="acr-prop-why"><p>{p.note}</p></div>}
-                  <div className="acr-prop-acts">
-                    <button className="acr-btn acr-btn-primary" disabled={busy === `acct:${p.key}`}
-                      onClick={() => run(`acct:${p.key}`, () => r.acceptAccountProposal(p), `Created ${p.label} and moved ${plural(p.rows.length, 'transaction')}.`)}>
-                      {busy === `acct:${p.key}` ? 'Creating…' : `Create and move ${p.rows.length}`}
-                    </button>
-                    <button className="acr-btn acr-btn-ghost" disabled={busy === `dacct:${p.key}`}
-                      onClick={() => run(`dacct:${p.key}`, () => r.dismissAccountProposal(p.rowIds))}>Dismiss</button>
-                  </div>
-                </div>
+                <AccountProposal key={p.key} p={p} r={r} catMap={catMap} existing={existing} busy={busy} run={run} />
               ))}
               </div>
             </section>

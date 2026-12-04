@@ -179,6 +179,23 @@ export function useCodexReport() {
     return category;
   };
 
+  /** Rename or retype a suggested account. Renaming onto another suggestion merges the two. */
+  const editAccountProposal = async (rowIds, { label, type, note = null }) => {
+    const value = { label: label.trim().slice(0, 60), type, note: note || null };
+    for (const part of chunks(rowIds)) {
+      const { error } = await supabase.from('codex_allocations').update({ account_proposal: value })
+        .eq('org_id', org.id).in('id', part);
+      if (error) throw error;
+    }
+    patch(rowIds, row => ({ ...row, account_proposal: value }));
+  };
+
+  /** Move a suggestion's transactions to an account that already exists instead. */
+  const moveProposalTo = async (proposal, category) => {
+    for (const row of proposal.rows) await reallocate(row, category.id, category);
+    await dismissAccountProposal(proposal.rowIds);
+  };
+
   /** Codex learns from corrections; "Forget" takes one out of what it is shown. */
   const setRemembered = async (rowId, remember) => {
     const { error } = await supabase.from('codex_allocations').update({ remember })
@@ -189,7 +206,7 @@ export function useCodexReport() {
 
   return {
     rows, loading, unavailable, loadError, markReviewed, markAllReviewed, reallocate, reallocateToNew,
-    dismissProposal, acceptProposal, dismissAccountProposal, acceptAccountProposal, setRemembered,
+    dismissProposal, acceptProposal, dismissAccountProposal, acceptAccountProposal, editAccountProposal, moveProposalTo, setRemembered,
   };
 }
 
