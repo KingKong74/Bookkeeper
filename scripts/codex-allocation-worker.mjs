@@ -111,7 +111,7 @@ function reviewWithCodex(batch) {
     const result = spawnSync('codex', args, {
       cwd: directory,
       input: prompt,
-      timeout: 180_000,
+      timeout: 300_000,
       stdio: ['pipe', 'ignore', 'ignore'],
       env: {
         CODEX_HOME: codexHome,
@@ -162,17 +162,22 @@ async function request(options = {}) {
   return result;
 }
 
+// The queue hands out up to BATCH transactions at a time: a full batch means more are waiting,
+// so carry straight on; otherwise check again in a minute.
+const BATCH = 24;
 console.log('Bookkeeper Codex allocation worker started.');
 while (true) {
+  let more = false;
   try {
     const batch = await (await request()).json();
     if (batch.transactions.length && batch.categories.length) {
       const reviews = review(batch);
       await request({ method: 'POST', body: JSON.stringify(reviews) });
-      console.log(`Saved ${reviews.length} Codex reviews.`);
+      console.log(`${new Date().toISOString()} Saved ${reviews.length} Codex reviews.`);
+      more = batch.transactions.length >= BATCH;
     }
   } catch (error) {
-    console.error(error.message);
+    console.error(`${new Date().toISOString()} ${error.message}`);
   }
-  await sleep(60_000);
+  await sleep(more ? 2_000 : 60_000);
 }
