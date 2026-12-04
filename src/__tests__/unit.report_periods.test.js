@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildPeriods, columnLabel, presetRanges, presetLabel, addMonths, figure, accountName, normaliseCompare, fyStartOf } from '../views/Reports/reportPeriods';
+import { buildPeriods, columnLabel, presetRanges, presetLabel, addMonths, figure, accountName, normaliseCompare, compareOptions, fyStartOf } from '../views/Reports/reportPeriods';
 
 describe('buildPeriods', () => {
   it('compares a financial year with the years before it', () => {
@@ -65,5 +65,22 @@ describe('sections', () => {
     const catMap = { p: { id: 'p', l: 'Motor Vehicles' }, c: { id: 'c', l: 'Registration & Insurance', parent_id: 'p' } };
     expect(accountName(catMap.c, catMap)).toBe('Motor Vehicles - Registration & Insurance');
     expect(accountName(catMap.p, catMap)).toBe('Motor Vehicles');
+  });
+});
+
+describe('Compare with: one unit per range', () => {
+  it('offers years for a 12-month range, quarters for a quarter, months for a month, else periods', () => {
+    expect(compareOptions('2025-07-01', '2026-06-30').map(o => o[1])).toEqual(['None', 'Compare with 1 year', 'Compare with 2 years', 'Compare with 3 years']);
+    expect(compareOptions('2026-01-01', '2026-03-31')[2]).toEqual(['period-2', 'Compare with 2 quarters']);
+    expect(compareOptions('2026-03-01', '2026-03-31')[1]).toEqual(['period-1', 'Compare with 1 month']);
+    expect(compareOptions('2026-03-05', '2026-03-20')[3]).toEqual(['period-3', 'Compare with 3 periods']);
+  });
+  it('keeps the count when the unit changes', () => {
+    expect(normaliseCompare('period-2', '2025-07-01', '2026-06-30')).toBe('year-2');
+    expect(normaliseCompare('year-3', '2026-01-01', '2026-03-31')).toBe('period-3');
+    expect(normaliseCompare('none', '2026-01-01', '2026-03-31')).toBe('none');
+  });
+  it('steps a quarter back by quarters', () => {
+    expect(buildPeriods('2026-01-01', '2026-03-31', 'year-2').map(p => p.from)).toEqual(['2026-01-01', '2025-10-01', '2025-07-01']);
   });
 });

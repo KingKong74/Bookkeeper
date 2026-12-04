@@ -65,23 +65,41 @@ export function presetLabel(from, to, today = new Date()) {
 
 // ── Comparison ───────────────────────────────────────────────────────────────
 
-export const COMPARE_OPTIONS = [
-  ['none', 'None'],
-  ['period-1', 'Compare with 1 period'], ['period-2', 'Compare with 2 periods'], ['period-3', 'Compare with 3 periods'],
-  ['year-1', 'Compare with 1 year'], ['year-2', 'Compare with 2 years'], ['year-3', 'Compare with 3 years'],
-];
+/**
+ * What one step back means for a range: a 12-month range compares by years, a quarter by
+ * quarters, a month by months, anything else by periods of the same length. One unit only.
+ */
+export function compareUnit(from, to) {
+  const months = from && to ? wholeMonths(from, to) : null;
+  if (months === 12) return 'year';
+  if (months === 3) return 'quarter';
+  if (months === 1) return 'month';
+  return 'period';
+}
 
-/** Older stored values ('prior', 'year') map onto the new ones. */
-export function normaliseCompare(value) {
-  if (value === 'prior') return 'period-1';
-  if (value === 'year') return 'year-1';
-  return COMPARE_OPTIONS.some(([v]) => v === value) ? value : 'none';
+/** The Compare with choices for a range, in its one unit. */
+export function compareOptions(from, to) {
+  const unit = compareUnit(from, to);
+  const kind = unit === 'year' ? 'year' : 'period';
+  return [['none', 'None'], ...[1, 2, 3].map(n => [`${kind}-${n}`, `Compare with ${n} ${unit}${n > 1 ? 's' : ''}`])];
+}
+
+/**
+ * A stored choice as one of the range's options. Older values ('prior', 'year') map onto the
+ * new ones; a choice in the other unit keeps its count (2 years on a quarter → 2 quarters).
+ */
+export function normaliseCompare(value, from, to) {
+  let v = value === 'prior' ? 'period-1' : value === 'year' ? 'year-1' : value;
+  const match = /^(period|year)-([123])$/.exec(v || '');
+  if (!match) return 'none';
+  if (from && to) v = `${compareUnit(from, to) === 'year' ? 'year' : 'period'}-${match[2]}`;
+  return v;
 }
 
 /** The report's columns: the chosen range, then each comparison, newest first. */
 export function buildPeriods(from, to, compare) {
   const columns = [{ from, to }];
-  const [kind, count] = normaliseCompare(compare).split('-');
+  const [kind, count] = normaliseCompare(compare, from, to).split('-');
   const n = Number(count) || 0;
   const months = wholeMonths(from, to);
   for (let k = 1; k <= n; k++) {

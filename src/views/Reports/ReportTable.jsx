@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { COMPARE_OPTIONS, normaliseCompare, presetRanges, presetLabel, figure } from './reportPeriods';
+import { compareOptions, normaliseCompare, presetRanges, presetLabel, figure } from './reportPeriods';
 
 function useDismiss(open, close) {
   const ref = useRef(null);
@@ -28,12 +28,12 @@ export function ReportControls({ compare, onCompare, more = [] }) {
   const { dateFrom, dateTo, setReportPeriod } = useApp();
   const [from, setFrom] = useState(dateFrom);
   const [to, setTo] = useState(dateTo);
-  const [cmp, setCmp] = useState(normaliseCompare(compare));
+  const [cmp, setCmp] = useState(normaliseCompare(compare, dateFrom, dateTo));
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const presetsRef = useDismiss(presetsOpen, () => setPresetsOpen(false));
   const moreRef = useDismiss(moreOpen, () => setMoreOpen(false));
-  const dirty = from !== dateFrom || to !== dateTo || cmp !== normaliseCompare(compare);
+  const dirty = from !== dateFrom || to !== dateTo || normaliseCompare(cmp, from, to) !== normaliseCompare(compare, dateFrom, dateTo);
   const valid = from && to && from <= to;
 
   function update(nextCompare = cmp) {
@@ -41,7 +41,7 @@ export function ReportControls({ compare, onCompare, more = [] }) {
     const fy = /^(\d{4})-07-01$/.exec(from);
     const fyMode = fy && to === `${Number(fy[1]) + 1}-06-30` ? Number(fy[1]) : 'custom';
     if (from !== dateFrom || to !== dateTo) setReportPeriod({ dateFrom: from, dateTo: to, fyMode });
-    onCompare(nextCompare);
+    onCompare(normaliseCompare(nextCompare, from, to));
   }
   // Picking a comparison applies straight away (with any dates typed but not yet applied).
   function chooseCompare(value) {
@@ -73,8 +73,8 @@ export function ReportControls({ compare, onCompare, more = [] }) {
       </div>
       <label className="xr-field">
         <span className="xr-lbl"><b>Compare with</b></span>
-        <select value={cmp} onChange={event => chooseCompare(event.target.value)}>
-          {COMPARE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        <select value={normaliseCompare(cmp, from, to)} onChange={event => chooseCompare(event.target.value)}>
+          {compareOptions(from, to).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
       <span className="xr-gap" />
