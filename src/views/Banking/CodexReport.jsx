@@ -12,7 +12,27 @@ import { buildCodexReport, reportSince, FLAG_LABELS, CONFIDENT } from '../../uti
 import { RuleBuilderModal } from '../../components/RuleBuilderModal';
 
 const MINUS = '−';
-const FLAG_PAGE = 10;
+const PAGE = 10;
+
+/** A list shown ten at a time, with Previous / Next when there is more than one page. */
+function Paged({ rows, page, setPage, render }) {
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+  const current = Math.min(page, pages - 1);
+  const first = current * PAGE;
+  return (
+    <>
+      {rows.slice(first, first + PAGE).map(render)}
+      {pages > 1 && (
+        <div className="acr-pager">
+          <span>{first + 1}–{Math.min(first + PAGE, rows.length)} of {rows.length}</span>
+          <button className="acr-btn acr-btn-sm" disabled={current === 0} onClick={() => setPage(current - 1)}>‹ Previous</button>
+          <span className="acr-pager-n">Page {current + 1} of {pages}</span>
+          <button className="acr-btn acr-btn-sm" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>Next ›</button>
+        </div>
+      )}
+    </>
+  );
+}
 const money = (n, plus = true) => (n < -0.005 ? MINUS + fmt(n) : (plus && n > 0.005 ? '+' : '') + fmt(n));
 const day = iso => {
   const [y, m, d] = String(iso || '').split('-').map(Number);
@@ -101,6 +121,7 @@ export function CodexReport({ report: r }) {
   const [openGroups, setOpenGroups] = useState(() => new Set([0]));
   const [editing, setEditing] = useState(null);
   const [flagPage, setFlagPage] = useState(0);
+  const [judgePage, setJudgePage] = useState(0);
 
   const lastReviewedAt = orgSettings?.codexReview?.lastReviewedAt;
   const since = reportSince(lastReviewedAt);
@@ -226,24 +247,7 @@ export function CodexReport({ report: r }) {
                 <h3>Flagged</h3><span className="acr-note">Best guess applied. Check these first.</span>
                 <span className="acr-right">{report.openFlagged} of {report.flagged.length} open</span>
               </div>
-              {(() => {
-                const pages = Math.max(1, Math.ceil(report.flagged.length / FLAG_PAGE));
-                const page = Math.min(flagPage, pages - 1);
-                const first = page * FLAG_PAGE;
-                return (
-                  <>
-                    {report.flagged.slice(first, first + FLAG_PAGE).map(flagRow)}
-                    {pages > 1 && (
-                      <div className="acr-pager">
-                        <span>{first + 1}–{Math.min(first + FLAG_PAGE, report.flagged.length)} of {report.flagged.length}</span>
-                        <button className="acr-btn acr-btn-sm" disabled={page === 0} onClick={() => setFlagPage(page - 1)}>‹ Previous</button>
-                        <span className="acr-pager-n">Page {page + 1} of {pages}</span>
-                        <button className="acr-btn acr-btn-sm" disabled={page >= pages - 1} onClick={() => setFlagPage(page + 1)}>Next ›</button>
-                      </div>
-                    )}
-                  </>
-                );
-              })()}
+              <Paged rows={report.flagged} page={flagPage} setPage={setFlagPage} render={flagRow} />
             </section>
           )}
 
@@ -254,7 +258,7 @@ export function CodexReport({ report: r }) {
                 <h3>Codex judgement</h3><span className="acr-note">No rule matched. Lowest confidence first.</span>
                 <span className="acr-right">Confidence</span>
               </div>
-              {report.judgement.map(row => (
+              <Paged rows={report.judgement} page={judgePage} setPage={setJudgePage} render={row => (
                 <div key={row.id} className="acr-row acr-row-judge">
                   <span className="acr-date">{day(row.transactions.date)}</span>
                   <Desc row={row} />
@@ -269,7 +273,7 @@ export function CodexReport({ report: r }) {
                   </div>
                   {fixing === row.id && <Reallocate row={row} options={options} onSave={save} onSaveNew={saveNew} onCancel={() => setFixing(null)} />}
                 </div>
-              ))}
+              )} />
               {report.confidentCount > 0 && (
                 <div className="acr-foot">{report.confidentCount.toLocaleString()} more at {CONFIDENT}% confidence or higher · applied without flags</div>
               )}
