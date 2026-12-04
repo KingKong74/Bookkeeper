@@ -32,15 +32,27 @@ function Switch({ checked, onChange, label }) {
   );
 }
 
-export function CodexSettings({ onNavigate, rows = [] }) {
-  const { org, orgSettings, setOrgSettings, rules, txns, toast } = useApp();
+export function CodexSettings({ onNavigate, rows = [], onRemember }) {
+  const { org, orgSettings, setOrgSettings, rules, txns, catMap, toast } = useApp();
   const saved = useMemo(() => normalise(orgSettings?.codexAllocation), [orgSettings?.codexAllocation]);
   const [draft, setDraft] = useState(saved);
   const [fact, setFact] = useState('');
   const [saving, setSaving] = useState(false);
   const [running, setRunning] = useState(false);
   const [now] = useState(() => Date.now());
+  const [showAllLearned, setShowAllLearned] = useState(false);
   const dirty = !same(draft, saved);
+  const learned = useMemo(() => rows.filter(row => row.corrected_to)
+    .sort((a, b) => String(b.corrected_at).localeCompare(String(a.corrected_at))), [rows]);
+  const remembered = learned.filter(row => row.remember !== false).length;
+
+  async function remember(row, value) {
+    try {
+      await onRemember(row.id, value);
+    } catch (error) {
+      toast('That did not save: ' + error.message);
+    }
+  }
   const set = change => setDraft(previous => ({ ...previous, ...change }));
 
   const stats = useMemo(() => {
@@ -156,6 +168,35 @@ export function CodexSettings({ onNavigate, rows = [] }) {
                 placeholder="Transfers to 014111-162551681 are to my savings account" />
               <button type="button" className="cxa-btn" disabled={!fact.trim()} onClick={addFact}>Add</button>
             </div>
+          </section>
+          <section className="cxa-sec">
+            <h4>Learned from your corrections</h4>
+            <p className="cxa-help">
+              {learned.length
+                ? `When you move something Codex or a rule allocated, Codex remembers it and allocates similar transactions your way. Using ${remembered} of ${learned.length}.`
+                : 'When you move something Codex or a rule allocated, it shows here and Codex allocates similar transactions your way.'}
+            </p>
+            {learned.length > 0 && (
+              <ul className="cxa-learned">
+                {(showAllLearned ? learned : learned.slice(0, 6)).map(row => {
+                  const on = row.remember !== false;
+                  return (
+                    <li key={row.id} className={on ? '' : 'off'}>
+                      <div>
+                        <b title={row.transactions?.description}>{row.transactions?.description}</b>
+                        <span>{catMap[row.category_id]?.l || 'No category'} → {catMap[row.corrected_to]?.l || 'Unknown'}</span>
+                      </div>
+                      <button type="button" className="cxa-btn cxa-btn-sm" onClick={() => remember(row, !on)}>{on ? 'Forget' : 'Remember'}</button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {learned.length > 6 && (
+              <button type="button" className="cxa-link" onClick={() => setShowAllLearned(!showAllLearned)}>
+                {showAllLearned ? 'Show fewer' : `Show all ${learned.length}`}
+              </button>
+            )}
           </section>
         </div>
 

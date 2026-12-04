@@ -9,10 +9,11 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useTransactions } from './useTransactions';
-import { supabase, createRule, updateOrgSetting, updateTransaction } from '../lib/supabase';
+import { supabase, createRule, createCategoryWithCode, updateOrgSetting, updateTransaction } from '../lib/supabase';
+import { suggestAccountCode } from '../utils/accountCodes';
 import { postCategoryJournal } from '../services/journalService';
 
-const COLUMNS = 'id, transaction_id, method, category_id, rule_keyword, confidence, reason, review_flag, proposal, allocated_at, reviewed_at, corrected_to, corrected_at, transactions!inner(id, description, amount, date, category_id, account_id)';
+const COLUMNS = 'id, transaction_id, method, category_id, rule_keyword, confidence, reason, review_flag, proposal, account_proposal, remember, allocated_at, reviewed_at, corrected_to, corrected_at, transactions!inner(id, description, amount, date, category_id, account_id)';
 const MISSING = new Set(['42P01', 'PGRST205', 'PGRST200']);
 
 function chunks(list, size = 100) {
@@ -22,7 +23,7 @@ function chunks(list, size = 100) {
 }
 
 export function useCodexReport() {
-  const { org, txns, setTxns, catMap, accounts, rules, setRules, orgSettings, setOrgSettings } = useApp();
+  const { org, txns, setTxns, cats, setCats, catMap, accounts, rules, setRules, orgSettings, setOrgSettings } = useApp();
   const { assignCategory } = useTransactions();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -92,18 +93,32 @@ export function useCodexReport() {
     setOrgSettings(previous => ({ ...previous, ...settings }));
   };
 
+  /** A new account in the chart, with the next free code in its type's range. */
+  const createAccount = async ({ label, type }) => {
+    const name = label.trim();
+    const code = suggestAccountCode(cats, type, name);
+    const created = await createCategoryWithCode(org.id, {
+      label: name, type, account_group: name, sort_order: parseInt(code, 10) || 0, code,
+    });
+    const category = { ...created, l: created.label ?? '', t: created.type ?? '', col: created.colour ?? '#888780', ac: created.account_group ?? '', is_active: true };
+    setCats(previous => [...(previous || []), category]);
+    return category;
+  };
+
   /** "Wrong?": move the transaction to another category (or allocate a flagged one). */
-  const reallocate = async (row, categoryId) => {
-    const category = catMap[categoryId];
+  const reallocate = async (row, categoryId, known = null) => {
+    const category = known || catMap[categoryId];
     if (!category) return;
-    const known = txns.find(t => t.id === row.transaction_id);
-    if (known) {
+    const loaded = txns.find(t => t.id === row.transaction_id);
+    if (loaded && !known) {
       await assignCategory(row.transaction_id, categoryId);
     } else {
+      // Not loaded in the app, or a category created just now (not yet in the app's category map).
       const t = row.transactions;
-      const txn = { id: t.id, date: t.date, amt: Number(t.amount), desc: t.description, account_id: t.account_id };
+      const txn = loaded || { id: t.id, date: t.date, amt: Number(t.amount), desc: t.description, account_id: t.account_id };
       await updateTransaction(t.id, { category_id: categoryId });
       await postCategoryJournal(org.id, txn, category, accounts.find(a => a.id === t.account_id) || null);
+      if (loaded) setTxns(previous => previous.map(x => (x.id === t.id ? { ...x, cat: categoryId, category_id: categoryId } : x)));
     }
     const at = new Date().toISOString();
     patch([row.id], r => ({
@@ -140,7 +155,42 @@ export function useCodexReport() {
     return created;
   };
 
-  return { rows, loading, unavailable, loadError, markReviewed, markAllReviewed, reallocate, dismissProposal, acceptProposal };
+  /** Move to a brand-new account: create it, then reallocate. */
+  const reallocateToNew = async (row, account) => {
+    const category = await createAccount(account);
+    await reallocate(row, category.id, category);
+    return category;
+  };
+
+  const dismissAccountProposal = async rowIds => {
+    for (const part of chunks(rowIds)) {
+      const { error } = await supabase.from('codex_allocations').update({ account_proposal: null })
+        .eq('org_id', org.id).in('id', part);
+      if (error) throw error;
+    }
+    patch(rowIds, row => ({ ...row, account_proposal: null }));
+  };
+
+  /** Create the account Codex suggested and move its transactions there. */
+  const acceptAccountProposal = async proposal => {
+    const category = await createAccount(proposal);
+    for (const row of proposal.rows) await reallocate(row, category.id, category);
+    await dismissAccountProposal(proposal.rowIds);
+    return category;
+  };
+
+  /** Codex learns from corrections; "Forget" takes one out of what it is shown. */
+  const setRemembered = async (rowId, remember) => {
+    const { error } = await supabase.from('codex_allocations').update({ remember })
+      .eq('org_id', org.id).eq('id', rowId);
+    if (error) throw error;
+    patch([rowId], row => ({ ...row, remember }));
+  };
+
+  return {
+    rows, loading, unavailable, loadError, markReviewed, markAllReviewed, reallocate, reallocateToNew,
+    dismissProposal, acceptProposal, dismissAccountProposal, acceptAccountProposal, setRemembered,
+  };
 }
 
 /** Open flagged allocations, for the sidebar badge. 0 when the table isn't there. */

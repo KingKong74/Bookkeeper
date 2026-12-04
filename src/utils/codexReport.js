@@ -121,6 +121,29 @@ export function buildCodexReport({ rows = [], cats = [], txns = [], rules = [], 
     };
   }).sort((a, b) => b.wouldMatch - a.wouldMatch || a.keyword.localeCompare(b.keyword));
 
+  // New accounts Codex suggests, one per label and type, unless that account now exists.
+  const existing = new Set(cats.filter(c => c.is_active !== false).map(c => lower(c.l ?? c.label).trim()));
+  const accounts = new Map();
+  for (const row of rows) {
+    const proposal = row.account_proposal;
+    if (!proposal?.label || !proposal.type || existing.has(lower(proposal.label).trim())) continue;
+    const key = `${lower(proposal.label).trim()}|${proposal.type}`;
+    if (!accounts.has(key)) accounts.set(key, { key, label: proposal.label, type: proposal.type, note: '', rows: [], rowIds: [], total: 0 });
+    const entry = accounts.get(key);
+    entry.rows.push(row);
+    entry.rowIds.push(row.id);
+    entry.total += amount(row);
+    if (!entry.note && proposal.note) entry.note = proposal.note;
+  }
+  const accountProposals = [...accounts.values()].map(entry => ({
+    ...entry,
+    from: [...new Set(entry.rows.map(current).filter(Boolean))],
+  })).sort((a, b) => b.rows.length - a.rows.length || a.label.localeCompare(b.label));
+
+  // What Codex has learned: transactions the owner moved after they were allocated.
+  const learned = rows.filter(row => row.corrected_to)
+    .sort((a, b) => time(b.corrected_at) - time(a.corrected_at));
+
   return {
     total: fresh.length,
     counts,
@@ -134,6 +157,8 @@ export function buildCodexReport({ rows = [], cats = [], txns = [], rules = [], 
     whereItWent,
     accuracy,
     proposals: ruleProposals,
+    accountProposals,
+    learned,
     toReview: rows.filter(row => !row.reviewed_at && (time(row.allocated_at) > since || row.method === 'flagged')).map(row => row.id),
   };
 }

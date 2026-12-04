@@ -27,26 +27,56 @@ function Cat({ id, catMap, none = 'No category' }) {
   return <span className="acr-cat" title={c.l}><i style={{ background: c.col }} />{c.l}</span>;
 }
 
-/** Move a transaction to another category. A native select: keyboard and touch friendly. */
-function Reallocate({ row, options, onSave, onCancel }) {
+const NEW = '__new__';
+const TYPES = [['expense', 'Expense'], ['income', 'Income'], ['asset', 'Asset'], ['liability', 'Liability'], ['equity', 'Equity']];
+
+/**
+ * Move a transaction to another category, or to a new account made on the spot.
+ * A native select: keyboard and touch friendly.
+ */
+function Reallocate({ row, options, onSave, onSaveNew, onCancel }) {
   const [value, setValue] = useState(row.transactions.category_id || '');
+  const [name, setName] = useState(row.account_proposal?.label || '');
+  const [type, setType] = useState(row.account_proposal?.type || (Number(row.transactions.amount) > 0 ? 'income' : 'expense'));
   const [saving, setSaving] = useState(false);
+  const making = value === NEW;
+  const taken = making && options.some(group => group.cats.some(c => c.l.trim().toLowerCase() === name.trim().toLowerCase()));
+  const ready = making ? name.trim() && !taken : value && value !== row.transactions.category_id;
+  async function submit() {
+    setSaving(true);
+    try {
+      if (making) await onSaveNew(row, { label: name.trim(), type });
+      else await onSave(row, value);
+    } finally {
+      setSaving(false);
+    }
+  }
   return (
     <div className="acr-fix">
       <label htmlFor={`fix-${row.id}`}>Move to</label>
       <select id={`fix-${row.id}`} value={value} onChange={e => setValue(e.target.value)} autoFocus>
         <option value="">Choose a category…</option>
+        <option value={NEW}>＋ New account…</option>
         {options.map(group => (
           <optgroup key={group.type} label={group.label}>
             {group.cats.map(c => <option key={c.id} value={c.id}>{c.l}</option>)}
           </optgroup>
         ))}
       </select>
-      <button className="acr-btn acr-btn-primary" disabled={!value || saving || value === row.transactions.category_id}
-        onClick={async () => { setSaving(true); try { await onSave(row, value); } finally { setSaving(false); } }}>
-        {saving ? 'Saving…' : 'Save'}
+      {making && (
+        <>
+          <input type="text" aria-label="New account name" placeholder="Account name" value={name} maxLength={60}
+            onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && ready) submit(); }} autoFocus />
+          <select aria-label="Account type" className="acr-type" value={type} onChange={e => setType(e.target.value)}>
+            {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </>
+      )}
+      <button className="acr-btn acr-btn-primary" disabled={!ready || saving} onClick={submit}>
+        {saving ? 'Saving…' : making ? 'Create and move' : 'Save'}
       </button>
       <button className="acr-btn" onClick={onCancel}>Cancel</button>
+      {taken && <span className="acr-why">That account already exists. Choose it from the list.</span>}
     </div>
   );
 }
@@ -56,6 +86,9 @@ function Desc({ row, children }) {
     <div className="acr-desc">
       <div className="acr-desc-top"><b title={row.transactions.description}>{row.transactions.description}</b>{children}</div>
       {row.reason && <div className="acr-why">{row.reason}</div>}
+      {row.account_proposal?.label && !row.corrected_to && (
+        <div className="acr-why acr-why-acct">Suggests a new account: <b>{row.account_proposal.label}</b></div>
+      )}
     </div>
   );
 }
@@ -96,6 +129,8 @@ export function CodexReport({ report: r }) {
 
   const save = (row, catId) => run(`fix:${row.id}`, async () => { await r.reallocate(row, catId); setFixing(null); },
     `Moved to ${catMap[catId]?.l}.`);
+  const saveNew = (row, account) => run(`fix:${row.id}`, async () => { await r.reallocateToNew(row, account); setFixing(null); },
+    `Created ${account.label} and moved the transaction there.`);
 
   const { counts, money: m } = report;
   const split = [
@@ -136,7 +171,7 @@ export function CodexReport({ report: r }) {
             <span className="acr-state">{moved ? 'Moved' : 'Checked'}</span>
           )}
         </div>
-        {fixing === row.id && <Reallocate row={row} options={options} onSave={save} onCancel={() => setFixing(null)} />}
+        {fixing === row.id && <Reallocate row={row} options={options} onSave={save} onSaveNew={saveNew} onCancel={() => setFixing(null)} />}
       </div>
     );
   };
@@ -213,7 +248,7 @@ export function CodexReport({ report: r }) {
                     {row.corrected_to ? <span className="acr-state">Moved</span>
                       : <button className="acr-btn" onClick={() => setFixing(fixing === row.id ? null : row.id)}>Wrong?</button>}
                   </div>
-                  {fixing === row.id && <Reallocate row={row} options={options} onSave={save} onCancel={() => setFixing(null)} />}
+                  {fixing === row.id && <Reallocate row={row} options={options} onSave={save} onSaveNew={saveNew} onCancel={() => setFixing(null)} />}
                 </div>
               ))}
               {report.confidentCount > 0 && (
@@ -248,7 +283,7 @@ export function CodexReport({ report: r }) {
                         {row.corrected_to && <Cat id={row.transactions.category_id} catMap={catMap} />}
                         <span className={`acr-amt${row.transactions.amount > 0 ? ' pos' : ''}`}>{money(Number(row.transactions.amount))}</span>
                         <button className="acr-btn acr-btn-sm" onClick={() => setFixing(fixing === row.id ? null : row.id)}>Wrong?</button>
-                        {fixing === row.id && <Reallocate row={row} options={options} onSave={save} onCancel={() => setFixing(null)} />}
+                        {fixing === row.id && <Reallocate row={row} options={options} onSave={save} onSaveNew={saveNew} onCancel={() => setFixing(null)} />}
                       </div>
                     ))}
                   </div>
@@ -259,6 +294,31 @@ export function CodexReport({ report: r }) {
         </div>
 
         <aside className="acr-side">
+          {/* ── New accounts ── */}
+          {report.accountProposals.length > 0 && (
+            <section className="card acr-sec">
+              <div className="acr-sec-h"><h3>Codex suggests new accounts</h3><span className="acr-right">{report.accountProposals.length} open</span></div>
+              {report.accountProposals.map(p => (
+                <div key={p.key} className="acr-prop">
+                  <div className="acr-prop-h"><b>{p.label}</b><span className="acr-type-pill">{TYPES.find(([v]) => v === p.type)?.[1] || p.type}</span></div>
+                  <div className="acr-prop-n">
+                    <span>{plural(p.rows.length, 'transaction')} now in {p.from.map(id => catMap[id]?.l).filter(Boolean).join(', ') || 'no category'}</span>
+                    <span>{money(p.total)}</span>
+                  </div>
+                  {p.note && <div className="acr-prop-why"><p>{p.note}</p></div>}
+                  <div className="acr-prop-acts">
+                    <button className="acr-btn acr-btn-primary" disabled={busy === `acct:${p.key}`}
+                      onClick={() => run(`acct:${p.key}`, () => r.acceptAccountProposal(p), `Created ${p.label} and moved ${plural(p.rows.length, 'transaction')}.`)}>
+                      {busy === `acct:${p.key}` ? 'Creating…' : `Create and move ${p.rows.length}`}
+                    </button>
+                    <button className="acr-btn acr-btn-ghost" disabled={busy === `dacct:${p.key}`}
+                      onClick={() => run(`dacct:${p.key}`, () => r.dismissAccountProposal(p.rowIds))}>Dismiss</button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
+
           {/* ── Rule proposals ── */}
           <section className="card acr-sec">
             <div className="acr-sec-h"><h3>Codex proposes rules</h3><span className="acr-right">{report.proposals.length} open</span></div>

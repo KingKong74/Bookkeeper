@@ -261,3 +261,23 @@
   .cxa .cxa-col + .cxa-col { border-left: 0; border-top: 1px solid var(--bd); }
   .cxa .cxa-modes { grid-template-columns: 1fr; }
 }
+
+/* New-account editing and proposals */
+.acr .acr-fix input[type="text"] { height: 30px; min-width: 180px; padding: 0 8px; border-radius: var(--rr); border: 1px solid var(--bd2); background: var(--bg-card); color: var(--ink); font: inherit; font-size: 13px; }
+.acr .acr-fix select.acr-type { min-width: 110px; }
+.acr .acr-fix .acr-why { flex-basis: 100%; margin: 0; color: var(--attn); }
+.acr .acr-why-acct { color: var(--stone2); }
+.acr .acr-why-acct b { font-weight: 600; color: var(--ink); }
+.acr .acr-prop-h b { font-weight: 600; }
+.acr .acr-type-pill { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--sand3); color: var(--stone2); }
+
+/* Learned corrections (agent panel) */
+.cxa .cxa-learned { list-style: none; margin: 0; padding: 0; }
+.cxa .cxa-learned li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; }
+.cxa .cxa-learned li + li { border-top: 1px solid var(--bd); }
+.cxa .cxa-learned li div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.cxa .cxa-learned li b { font-weight: 500; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cxa .cxa-learned li span { color: var(--stone2); font-size: 11.5px; }
+.cxa .cxa-learned li.off b, .cxa .cxa-learned li.off span { color: var(--stone); text-decoration: line-through; }
+.cxa .cxa-link { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--a); font: inherit; font-size: 12px; cursor: pointer; }
+.cxa .cxa-link:hover { text-decoration: underline; }

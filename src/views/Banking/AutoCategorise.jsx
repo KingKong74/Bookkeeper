@@ -109,7 +109,7 @@ export function AutoCategorise({ onNavigate }) {
         : <CodexReport key={org?.id} report={report} />)}
       {report.loadError && <p role="status" style={{ color: 'var(--stone)' }}>Could not load the Codex report. Retrying automatically.</p>}
       {report.unavailable && queue}
-      <CodexSettings key={`settings-${org?.id}`} onNavigate={onNavigate} rows={report.rows} />
+      <CodexSettings key={`settings-${org?.id}`} onNavigate={onNavigate} rows={report.rows} onRemember={report.setRemembered} />
     </div>
   );
 }

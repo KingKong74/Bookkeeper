@@ -73,6 +73,32 @@ describe('Codex report', () => {
   });
 });
 
+describe('Codex report: new accounts and corrections', () => {
+  it('groups account proposals by label and type, and drops ones that now exist', () => {
+    const rows = [
+      row('codex', 'dine', -7, { account_proposal: { label: 'Snacks', type: 'expense', note: 'Small convenience buys.' } }),
+      row('flagged', 'dine', -9.5, { account_proposal: { label: 'snacks ', type: 'expense' } }),
+      row('codex', 'groc', -20, { account_proposal: { label: 'Groceries', type: 'expense' } }),
+      row('codex', 'groc', -20, { account_proposal: { label: 'Gifts', type: 'expense' }, current: 'dine' }),
+    ];
+    const r = buildCodexReport({ rows, cats, since: reportSince(null, NOW), now: NOW });
+    expect(r.accountProposals.map(p => p.label)).toEqual(['Snacks', 'Gifts']);
+    expect(r.accountProposals[0]).toMatchObject({ type: 'expense', note: 'Small convenience buys.', total: -16.5, from: ['dine'] });
+    expect(r.accountProposals[0].rowIds).toHaveLength(2);
+    expect(r.accountProposals[1].from).toEqual(['dine']);
+  });
+
+  it('lists corrections, newest first', () => {
+    const rows = [
+      row('codex', 'dine', -7, { corrected_to: 'groc', corrected_at: at(3), current: 'groc' }),
+      row('rule', 'tran', -9, { corrected_to: 'dine', corrected_at: at(1), current: 'dine' }),
+      row('codex', 'groc', -20),
+    ];
+    const r = buildCodexReport({ rows, cats, since: reportSince(null, NOW), now: NOW });
+    expect(r.learned.map(x => x.corrected_to)).toEqual(['dine', 'groc']);
+  });
+});
+
 describe('Worker saved-rule matching', () => {
   const categories = [{ id: 'groc', label: 'Groceries' }, { id: 'fuel', label: 'Fuel' }, { id: 'util', label: 'Utilities' }];
   it('matches like the app: contains, amount and direction, first rule wins', () => {
