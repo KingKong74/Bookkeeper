@@ -39,11 +39,10 @@ export function buildCodexReport({ rows = [], cats = [], txns = [], rules = [], 
     flagged: fresh.filter(row => row.method === 'flagged').length,
   };
 
-  // Flagged: only those still open. Checked ("Looks right") or moved rows are done.
+  // Keep unresolved flags visible even when they predate the report window.
   const flagged = rows
     .filter(row => row.method === 'flagged' && !resolved(row))
-    .sort(byDate)
-    .map(row => ({ ...row, open: !resolved(row) }));
+    .sort(byDate);
 
   // Codex judgement: lowest confidence first; the confident tail is only counted.
   // Checked ("Looks right") or moved rows are done: only what is left to review is listed.
@@ -149,7 +148,6 @@ export function buildCodexReport({ rows = [], cats = [], txns = [], rules = [], 
     total: fresh.length,
     counts,
     flagged,
-    openFlagged: flagged.filter(row => row.open).length,
     judgement,
     confidentCount,
     ruleGroups,

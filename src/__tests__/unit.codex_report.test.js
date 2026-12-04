@@ -41,7 +41,7 @@ describe('Codex report', () => {
     expect(r.money.income).toBe(3000);
     expect(r.money.transfers).toEqual([-4000]);
     expect(r.whereItWent.map(w => w.label)).toEqual(['Groceries', 'Dining', 'Transport']);
-    expect(r.openFlagged).toBe(1);
+    expect(r.flagged).toHaveLength(1);
   });
 
   it('keeps older open flags, counts corrections against accuracy, and follows the current category', () => {
@@ -56,6 +56,18 @@ describe('Codex report', () => {
     expect(r.accuracy.total).toBe(3);
     expect(r.whereItWent.find(w => w.id === 'dine').total).toBe(50);
     expect(r.toReview).toHaveLength(3);
+  });
+
+  it('clears reviewed and corrected flags from the table while counting them in the report', () => {
+    const open = row('flagged', 'groc', -10);
+    const rows = [
+      open,
+      row('flagged', 'groc', -15, { reviewed_at: at(0) }),
+      row('flagged', 'groc', -20, { corrected_to: 'dine', current: 'dine' }),
+    ];
+    const report = buildCodexReport({ rows, cats, since: Date.parse(at(2)), now: NOW });
+    expect(report.flagged).toEqual([open]);
+    expect(report.counts.flagged).toBe(3);
   });
 
   it('groups proposals, counts past matches, shows moves and hides ones a saved rule covers', () => {

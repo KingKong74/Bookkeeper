@@ -510,27 +510,20 @@ export function CodexReport({ report: r }) {
   }
 
   const flagRow = row => {
-    const moved = row.corrected_to;
     return (
-      <div key={row.id} className={`acr-row acr-row-flag${row.open ? '' : ' done'}`}>
+      <div key={row.id} className="acr-row acr-row-flag">
         <span className="acr-date">{day(row.transactions.date)}</span>
         <Desc row={row}><span className="acr-flag">{FLAG_LABELS[row.review_flag] || 'Check'}</span></Desc>
         <Cat id={row.transactions.category_id} catMap={catMap} />
         <span className={`acr-amt${row.transactions.amount > 0 ? ' pos' : ''}`}>{money(Number(row.transactions.amount))}</span>
         <div className="acr-acts">
-          {row.open ? (
-            <>
-              {row.transactions.category_id && (
-                <button className="acr-btn acr-btn-ok" disabled={busy === `ok:${row.id}`}
-                  onClick={() => looksRight(row)}>Looks right</button>
-              )}
-              <button className="acr-btn" onClick={() => setFixing(fixing === row.id ? null : row.id)}>
-                {row.transactions.category_id ? 'Wrong?' : 'Allocate…'}
-              </button>
-            </>
-          ) : (
-            <span className="acr-state">{moved ? 'Moved' : 'Checked'}</span>
+          {row.transactions.category_id && (
+            <button className="acr-btn acr-btn-ok" disabled={busy === `ok:${row.id}`}
+              onClick={() => looksRight(row)}>Looks right</button>
           )}
+          <button className="acr-btn" onClick={() => setFixing(fixing === row.id ? null : row.id)}>
+            {row.transactions.category_id ? 'Wrong?' : 'Allocate…'}
+          </button>
         </div>
         {fixing === row.id && <Reallocate row={row} options={options} onSave={save} onSaveNew={saveNew} onCancel={() => setFixing(null)} />}
       </div>
@@ -583,7 +576,7 @@ export function CodexReport({ report: r }) {
             <section className="card acr-sec">
               <div className="acr-sec-h">
                 <h3>Flagged</h3><span className="acr-note">Best guess applied. Check these first.</span>
-                <span className="acr-right">{report.openFlagged} of {report.flagged.length} open</span>
+                <span className="acr-right">{report.flagged.length} open</span>
               </div>
               <SimilarFlags prompt={similar} flagged={report.flagged} catMap={catMap} busy={busy} onClose={() => setSimilar(null)}
                 onConfirm={async ids => { if (await run('similar', () => r.markReviewed(ids), `Marked ${ids.length} more as right.`)) setSimilar(null); }} />
