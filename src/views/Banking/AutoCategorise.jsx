@@ -95,12 +95,10 @@ export function AutoCategorise({ onNavigate }) {
     return { assigned, failed };
   }
 
-  // The report is the page. Suggestions still waiting for approval (saved-rule and merchant
-  // matches on imported statements, or Codex with automatic allocation off) sit underneath.
-  const waiting = matches.length + codex.reviews.filter(review => !review.transactions.category_id
-    && (review.suggested_cat_id || review.rule_note || codexReviewFlag(review))).length;
+  // The report is the page. The approval queue is only the fallback for when the report's
+  // table isn't there (migration 023 not applied).
   const queue = (
-    <CodexAllocation key={org?.id} title={report.unavailable ? 'Allocation digest' : 'Waiting for approval'}
+    <CodexAllocation key={org?.id} title="Allocation digest"
       codex={codex} matches={matches} approvePayees={approvePayees}
       dismissMatch={review => setDismissed(previous => [...new Set([...previous, review.transaction_id])])} />
   );
@@ -110,7 +108,7 @@ export function AutoCategorise({ onNavigate }) {
         ? <p role="status" style={{ color: 'var(--stone)' }}>Loading the Codex report…</p>
         : <CodexReport key={org?.id} report={report} />)}
       {report.loadError && <p role="status" style={{ color: 'var(--stone)' }}>Could not load the Codex report. Retrying automatically.</p>}
-      {(report.unavailable || waiting > 0) && queue}
+      {report.unavailable && queue}
       <CodexSettings key={`settings-${org?.id}`} onNavigate={onNavigate} />
     </div>
   );

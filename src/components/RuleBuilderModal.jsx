@@ -183,7 +183,7 @@ function RuleBuilderModal({ initialForms, cats, setCats, rules, org, setRules, t
 
         <div style={{ flex:1, overflowY:'auto', padding:'0 0 4px' }}>
           {forms.map((form, i) => (
-            <div key={form.id || i} style={{ borderBottom:'0.5px solid var(--bd)', padding:'12px 16px', background:form.enabled?'#FDFAF6':'var(--sand)', opacity:form.enabled?1:0.5 }}>
+            <div key={form.id || i} style={{ borderBottom:'0.5px solid var(--bd)', padding:'12px 16px', background:form.enabled?'var(--bg-card)':'var(--sand)', opacity:form.enabled?1:0.5 }}>
               <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:8 }}>
                 <input type="checkbox" checked={form.enabled} style={{ cursor:'pointer', flexShrink:0 }} onClick={e=>e.stopPropagation()}
                   onChange={e => updateForm(i, { enabled:e.target.checked })} />
