@@ -85,7 +85,7 @@ export function ProfitAndLoss() {
       <div className="xr-tools">
         {!editing && <button type="button" className="xl-btn" onClick={() => setEditing(true)}>Edit layout</button>}
       </div>
-      <A4Paper title="Profit and Loss" wide={periods.length > 2} subtitle={`For the period ${rangeText(dateFrom, dateTo)}`}>
+      <A4Paper title="Profit and Loss" subtitle={`For the period ${rangeText(dateFrom, dateTo)}`}>
         {editing ? (
           <LayoutEditor sections={PL_SECTIONS} groups={groups} names={names}
             onSave={async next => { await layout.save(next); setEditing(false); }}

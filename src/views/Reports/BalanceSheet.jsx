@@ -112,7 +112,7 @@ export function BalanceSheet() {
       <div className="xr-tools">
         {!editing && <button type="button" className="xl-btn" onClick={() => setEditing(true)}>Edit layout</button>}
       </div>
-      <A4Paper title="Balance Sheet" wide={periods.length > 2} subtitle={`As at ${longDate(dateTo)}`}>
+      <A4Paper title="Balance Sheet" subtitle={`As at ${longDate(dateTo)}`}>
         {editing ? (
           <LayoutEditor sections={BS_SECTIONS} groups={groups} names={names}
             onSave={async next => { await layout.save(next); setEditing(false); }}

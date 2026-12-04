@@ -50,7 +50,17 @@
 .xr .xr-link:hover { text-decoration: underline; }
 .xr .xr-link:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(var(--a-rgb), .35); border-radius: 2px; }
 .xr .xr-note { padding: 10px 4px 0; color: var(--stone); font-size: 12px; }
-@media (max-width: 760px) { .xr { --xr-col: 96px; padding: 12px; } .xr .xr-row { column-gap: 10px; } }
+/* More columns, same paper: narrower columns, gaps and type so up to five fit the 760px page. */
+.xr.xr-n3 { --xr-col: 112px; }
+.xr.xr-n3 .xr-row { column-gap: 16px; }
+.xr.xr-n4 { --xr-col: 96px; font-size: 12px; }
+.xr.xr-n4 .xr-row { column-gap: 12px; }
+.xr.xr-n5 { --xr-col: 86px; font-size: 11.5px; }
+.xr.xr-n5 .xr-row { column-gap: 8px; }
+.xr.xr-n4 .xr-head, .xr.xr-n5 .xr-head { font-size: 11.5px; }
+.xr .xr-head > span:not(:first-child) { white-space: normal; line-height: 1.25; }
+.xr .xr-row > span:first-child { overflow-wrap: anywhere; }
+@media (max-width: 760px) { .xr, .xr.xr-n3, .xr.xr-n4, .xr.xr-n5 { --xr-col: 76px; padding: 12px; font-size: 11.5px; } .xr .xr-row, .xr.xr-n3 .xr-row, .xr.xr-n4 .xr-row, .xr.xr-n5 .xr-row { column-gap: 6px; } }
 @media print { .xr .xr-link { color: inherit; } .xr-bar { display: none; } }
 .xr-hint { margin-bottom: 12px; padding: 8px 12px; border-radius: var(--rr); background: var(--al); border: 0.5px solid var(--bd); color: var(--stone); font-size: 12px; }
 
