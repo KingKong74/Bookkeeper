@@ -22,9 +22,9 @@ Deno.serve(async request => {
   let reviews;
   if (save) {
     const body = await request.text();
-    if (body.length > 40_000) return new Response(null, { status: 413 });
+    if (body.length > 200_000) return new Response(null, { status: 413 });
     try { reviews = JSON.parse(body); } catch { return new Response(null, { status: 400 }); }
-    if (!Array.isArray(reviews) || reviews.length > 24) return new Response(null, { status: 400 });
+    if (!Array.isArray(reviews) || reviews.length > 50) return new Response(null, { status: 400 });
   }
   const rpc = save ? 'save_codex_allocation_batch' : 'get_codex_allocation_batch';
   try {

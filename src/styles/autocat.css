@@ -281,3 +281,12 @@
 .cxa .cxa-learned li.off b, .cxa .cxa-learned li.off span { color: var(--stone); text-decoration: line-through; }
 .cxa .cxa-link { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--a); font: inherit; font-size: 12px; cursor: pointer; }
 .cxa .cxa-link:hover { text-decoration: underline; }
+
+/* Long side lists scroll inside their card; Flagged pages */
+.acr .acr-scroll { max-height: 460px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.acr .acr-scroll > .acr-prop:first-child { border-top: 1px solid var(--bd); }
+.acr .acr-pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 16px 6px; border-top: 1px solid var(--bd); font-size: 12px; color: var(--stone); font-variant-numeric: tabular-nums; }
+.acr .acr-pager > span:first-child { margin-right: auto; }
+.acr .acr-pager-n { min-width: 84px; text-align: center; }
+.cxa .cxa-modes-3 { grid-template-columns: repeat(3, 1fr); margin-bottom: 0; }
+@media (max-width: 1200px) { .cxa .cxa-modes-3 { grid-template-columns: 1fr; } }

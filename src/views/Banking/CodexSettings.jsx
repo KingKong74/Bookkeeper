@@ -10,7 +10,12 @@ import { useApp } from '../../context/AppContext';
 import { supabase, updateOrgSetting } from '../../lib/supabase';
 
 const RUN_LIMIT = 48;
-const DEFAULTS = { enabled: false, autoApply: true, instructions: '', facts: [], minConfidence: 0, proposeRules: true };
+const DEFAULTS = { enabled: false, autoApply: true, instructions: '', facts: [], minConfidence: 0, proposeRules: true, quality: 'fast' };
+const QUALITY = [
+  ['fast', 'Fast', 'Light reasoning. Right for most bank feeds.'],
+  ['balanced', 'Balanced', 'Thinks more. Slower, for trickier books.'],
+  ['thorough', 'Thorough', 'Thinks hardest. Slowest, uses the most Codex usage.'],
+];
 
 const today = () => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Australia/Brisbane', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -226,6 +231,19 @@ export function CodexSettings({ onNavigate, rows = [], onRemember }) {
                 ? `Anything Codex is less than ${draft.minConfidence}% sure of is flagged instead of posted.`
                 : 'Codex decides what to flag on its own.'}
             </p>
+          </section>
+
+          <section className="cxa-sec">
+            <h4>Quality</h4>
+            <div className="cxa-modes cxa-modes-3" role="radiogroup" aria-label="Quality">
+              {QUALITY.map(([value, title, help]) => (
+                <label key={value} className={`cxa-mode ${draft.quality === value ? 'on' : ''}`}>
+                  <input type="radio" name="cxa-quality" checked={draft.quality === value} onChange={() => set({ quality: value })} />
+                  <b>{title}</b>
+                  <span>{help}</span>
+                </label>
+              ))}
+            </div>
           </section>
 
           <section className="cxa-sec">

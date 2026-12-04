@@ -12,6 +12,7 @@ import { buildCodexReport, reportSince, FLAG_LABELS, CONFIDENT } from '../../uti
 import { RuleBuilderModal } from '../../components/RuleBuilderModal';
 
 const MINUS = '−';
+const FLAG_PAGE = 10;
 const money = (n, plus = true) => (n < -0.005 ? MINUS + fmt(n) : (plus && n > 0.005 ? '+' : '') + fmt(n));
 const day = iso => {
   const [y, m, d] = String(iso || '').split('-').map(Number);
@@ -99,6 +100,7 @@ export function CodexReport({ report: r }) {
   const [busy, setBusy] = useState('');
   const [openGroups, setOpenGroups] = useState(() => new Set([0]));
   const [editing, setEditing] = useState(null);
+  const [flagPage, setFlagPage] = useState(0);
 
   const lastReviewedAt = orgSettings?.codexReview?.lastReviewedAt;
   const since = reportSince(lastReviewedAt);
@@ -224,7 +226,24 @@ export function CodexReport({ report: r }) {
                 <h3>Flagged</h3><span className="acr-note">Best guess applied. Check these first.</span>
                 <span className="acr-right">{report.openFlagged} of {report.flagged.length} open</span>
               </div>
-              {report.flagged.map(flagRow)}
+              {(() => {
+                const pages = Math.max(1, Math.ceil(report.flagged.length / FLAG_PAGE));
+                const page = Math.min(flagPage, pages - 1);
+                const first = page * FLAG_PAGE;
+                return (
+                  <>
+                    {report.flagged.slice(first, first + FLAG_PAGE).map(flagRow)}
+                    {pages > 1 && (
+                      <div className="acr-pager">
+                        <span>{first + 1}–{Math.min(first + FLAG_PAGE, report.flagged.length)} of {report.flagged.length}</span>
+                        <button className="acr-btn acr-btn-sm" disabled={page === 0} onClick={() => setFlagPage(page - 1)}>‹ Previous</button>
+                        <span className="acr-pager-n">Page {page + 1} of {pages}</span>
+                        <button className="acr-btn acr-btn-sm" disabled={page >= pages - 1} onClick={() => setFlagPage(page + 1)}>Next ›</button>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </section>
           )}
 
@@ -298,6 +317,7 @@ export function CodexReport({ report: r }) {
           {report.accountProposals.length > 0 && (
             <section className="card acr-sec">
               <div className="acr-sec-h"><h3>Codex suggests new accounts</h3><span className="acr-right">{report.accountProposals.length} open</span></div>
+              <div className="acr-scroll">
               {report.accountProposals.map(p => (
                 <div key={p.key} className="acr-prop">
                   <div className="acr-prop-h"><b>{p.label}</b><span className="acr-type-pill">{TYPES.find(([v]) => v === p.type)?.[1] || p.type}</span></div>
@@ -316,6 +336,7 @@ export function CodexReport({ report: r }) {
                   </div>
                 </div>
               ))}
+              </div>
             </section>
           )}
 
@@ -323,6 +344,7 @@ export function CodexReport({ report: r }) {
           <section className="card acr-sec">
             <div className="acr-sec-h"><h3>Codex proposes rules</h3><span className="acr-right">{report.proposals.length} open</span></div>
             {report.proposals.length === 0 && <p className="acr-empty">No rule proposals. Codex suggests one when a merchant keeps landing in the same category.</p>}
+            <div className="acr-scroll">
             {report.proposals.map(p => (
               <div key={p.key} className="acr-prop">
                 <div className="acr-prop-h">Contains <code>{p.keyword.toUpperCase()}</code> → <Cat id={p.categoryId} catMap={catMap} /></div>
@@ -349,6 +371,7 @@ export function CodexReport({ report: r }) {
                 </div>
               </div>
             ))}
+            </div>
           </section>
 
           {/* ── Where it went ── */}
