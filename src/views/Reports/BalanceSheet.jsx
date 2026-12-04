@@ -1,9 +1,9 @@
 /**
  * views/Reports/BalanceSheet.jsx
- * Balance Sheet, laid out like a Xero statement: Assets (Current, Fixed, Non-current),
- * Liabilities (Current, Non-current), Net Assets, Equity (with Current Year Earnings and
- * Retained Earnings). One column per "as at" date: the end of the range, then any comparisons.
- * Every account figure opens the transactions behind it.
+ * Balance Sheet: Assets and Liabilities under the headings of the report layout (editable on
+ * the report, saved to the organisation), Net Assets, then Equity with Current Year Earnings
+ * and Retained Earnings. One column per "as at" date: the end of the range, then any
+ * comparisons. Every account figure opens the transactions behind it.
  */
 import { useMemo, useState } from 'react';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
@@ -11,17 +11,20 @@ import { useApp } from '../../context/AppContext';
 import { buildBSFromJournals, buildPLFromJournals, filterByDateRange } from '../../utils/helpers';
 import { A4Paper } from './reportComponents';
 import { DrillPanel } from './DrillPanel';
-import { ReportControls, Statement, Section, Line, Total } from './ReportTable';
-import { buildPeriods, bsSection, BS_SECTIONS, accountName, longDate, fyStartOf } from './reportPeriods';
+import { ReportControls, Statement, Section, Line, Total, Blocks } from './ReportTable';
+import { LayoutEditor } from './LayoutEditor';
+import { useReportLayout } from '../../hooks/useReportLayout';
+import { buildPeriods, longDate, fyStartOf } from './reportPeriods';
+import { BS_SECTIONS, bsItems, resolveLayout, sectionBlocks } from './reportLayout';
 import { includeUnpostedAllocations } from './reportHelpers';
 
 const BEGINNING = '2000-01-01';
-const ASSETS = ['asset-current', 'asset-fixed', 'asset-noncurrent'];
-const LIABILITIES = ['liability-current', 'liability-noncurrent'];
 
 export function BalanceSheet() {
-  const { txns, catMap, dateFrom, dateTo, journals, accounts } = useApp();
+  const { txns, cats, catMap, dateFrom, dateTo, journals, accounts } = useApp();
   const [drill, setDrill] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const layout = useReportLayout('bs');
   const [compare, setCompare] = useLocalStorage('ledger.BalanceSheet.compare', 'none');
   const [showZero, setShowZero] = useLocalStorage('ledger.BalanceSheet.showZero', false);
   const [codes, setCodes] = useLocalStorage('ledger.BalanceSheet.codes', false);
@@ -29,6 +32,9 @@ export function BalanceSheet() {
   const reportJournals = useMemo(() => includeUnpostedAllocations(journals, txns, catMap, accountMap), [journals, txns, catMap, accountMap]);
   const hasJournals = reportJournals.some(j => (j.journal_lines || j.lines || []).some(l => l.category_id));
   const periods = useMemo(() => buildPeriods(dateFrom, dateTo, compare), [dateFrom, dateTo, compare]);
+  const items = useMemo(() => bsItems(cats || [], accounts || []), [cats, accounts]);
+  const sections = useMemo(() => new Map(items.map(item => [item.key, item.section])), [items]);
+  const groups = useMemo(() => resolveLayout(layout.saved, items, BS_SECTIONS), [layout.saved, items]);
 
   const sheet = useMemo(() => {
     const columns = periods.map(({ to: asAt }) => {
@@ -66,55 +72,35 @@ export function BalanceSheet() {
     });
 
     const keys = [...new Set(columns.flatMap(c => Object.keys(c.values)))];
-    const rows = Object.fromEntries([...ASSETS, ...LIABILITIES, 'equity'].map(k => [k, []]));
+    const rowsByKey = new Map();
+    const totals = { asset: periods.map(() => 0), liability: periods.map(() => 0), equity: periods.map(() => 0) };
     for (const key of keys) {
       const meta = columns.find(c => c.meta[key])?.meta[key];
+      const section = sections.get(key) ?? (meta.cat?.t || 'asset');
       const values = columns.map(c => c.values[key] || 0);
-      const zero = values.every(v => Math.abs(v) < 0.005);
-      if (zero && !(showZero && meta.bank)) continue;
-      const section = meta.bank ? bsSection(meta.line) : bsSection(meta.cat);
-      const name = meta.bank ? meta.bank.name : accountName(meta.cat, catMap);
+      values.forEach((v, i) => { totals[section][i] += v; });
+      if (values.every(v => Math.abs(v) < 0.005) && !(showZero && meta.bank)) continue;
+      const name = meta.bank ? meta.bank.name : meta.cat.l;
       const code = meta.cat?.code;
-      rows[section].push({ key, meta, values, sortKey: name.toLowerCase(), label: codes && code ? `${code}  ${name}` : name });
+      rowsByKey.set(key, { key, meta, section, values, name, label: codes && code ? `${code}  ${name}` : name });
     }
-    for (const list of Object.values(rows)) list.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
-
-    const sum = list => periods.map((_, i) => list.reduce((s, row) => s + row.values[i], 0));
-    const sectionTotals = Object.fromEntries(Object.entries(rows).map(([k, list]) => [k, sum(list)]));
-    const add = ks => periods.map((_, i) => ks.reduce((s, k) => s + sectionTotals[k][i], 0));
-    const totalAssets = add(ASSETS);
-    const totalLiabilities = add(LIABILITIES);
-    const netAssets = periods.map((_, i) => totalAssets[i] - totalLiabilities[i]);
+    const netAssets = periods.map((_, i) => totals.asset[i] - totals.liability[i]);
     const earnings = columns.map(c => c.earnings);
-    const retained = periods.map((_, i) => netAssets[i] - sectionTotals.equity[i] - earnings[i]);
-    return { rows, sectionTotals, totalAssets, totalLiabilities, netAssets, earnings, retained };
-  }, [periods, accounts, txns, reportJournals, catMap, accountMap, hasJournals, showZero, codes]);
+    const retained = periods.map((_, i) => netAssets[i] - totals.equity[i] - earnings[i]);
+    return { rowsByKey, totals, netAssets, earnings, retained };
+  }, [periods, accounts, txns, reportJournals, catMap, accountMap, hasJournals, showZero, codes, sections]);
 
   const open = row => index => {
     const asAt = periods[index].to;
-    const cat = row.meta.bank
-      ? { id: row.meta.bank.id, l: row.meta.bank.name, col: row.meta.bank.colour || '#185FA5', ac: row.meta.bank.type, t: bsSection(row.meta.line).startsWith('asset') ? 'asset' : 'liability', _isBankDrill: true }
+    const bank = row.meta.bank;
+    const cat = bank
+      ? { id: bank.id, l: bank.name, col: bank.colour || '#185FA5', ac: bank.type, t: row.section, _isBankDrill: true }
       : row.meta.cat;
     setDrill({ cat, from: BEGINNING, to: asAt });
   };
   const columns = periods.map(p => ({ label: longDate(p.to), title: `As at ${longDate(p.to)}` }));
-
-  function group(keys, title, totalLabel) {
-    const present = keys.filter(k => sheet.rows[k].length);
-    return (
-      <>
-        <Section title={title} />
-        {present.map(k => (
-          <div key={k} role="rowgroup">
-            <Section title={BS_SECTIONS[k]} level={2} />
-            {sheet.rows[k].map(row => <Line key={row.key} label={row.label} values={row.values} open={open(row)} indent={2} />)}
-            <Total label={`Total ${BS_SECTIONS[k]}`} values={sheet.sectionTotals[k]} indent={1} />
-          </div>
-        ))}
-        <Total label={totalLabel} values={title === 'Assets' ? sheet.totalAssets : sheet.totalLiabilities} indent={0} />
-      </>
-    );
-  }
+  const blocks = section => sectionBlocks(groups, section, sheet.rowsByKey);
+  const names = new Map(items.filter(item => item.active || sheet.rowsByKey.has(item.key)).map(item => [item.key, item.name]));
 
   return (
     <div>
@@ -123,17 +109,31 @@ export function BalanceSheet() {
           { id: 'zero', label: 'Show zero-balance bank accounts', checked: showZero, onChange: setShowZero },
           { id: 'codes', label: 'Show account codes', checked: codes, onChange: setCodes },
         ]} />
+      <div className="xr-tools">
+        {!editing && <button type="button" className="xl-btn" onClick={() => setEditing(true)}>Edit layout</button>}
+      </div>
       <A4Paper title="Balance Sheet" wide={periods.length > 2} subtitle={`As at ${longDate(dateTo)}`}>
-        <Statement columns={columns}>
-          {group(ASSETS, 'Assets', 'Total Assets')}
-          {group(LIABILITIES, 'Liabilities', 'Total Liabilities')}
-          <Total label="Net Assets" values={sheet.netAssets} indent={0} grand />
-          <Section title="Equity" />
-          {sheet.rows.equity.map(row => <Line key={row.key} label={row.label} values={row.values} open={open(row)} />)}
-          <Line label="Current Year Earnings" values={sheet.earnings} />
-          <Line label="Retained Earnings" values={sheet.retained} />
-          <Total label="Total Equity" values={sheet.netAssets} indent={0} />
-        </Statement>
+        {editing ? (
+          <LayoutEditor sections={BS_SECTIONS} groups={groups} names={names}
+            onSave={async next => { await layout.save(next); setEditing(false); }}
+            onReset={async () => { await layout.save(null); setEditing(false); }}
+            onCancel={() => setEditing(false)} />
+        ) : (
+          <Statement columns={columns}>
+            <Section title="Assets" />
+            <Blocks blocks={blocks('asset')} open={open} />
+            <Total label="Total Assets" values={sheet.totals.asset} indent={0} />
+            <Section title="Liabilities" />
+            <Blocks blocks={blocks('liability')} open={open} />
+            <Total label="Total Liabilities" values={sheet.totals.liability} indent={0} />
+            <Total label="Net Assets" values={sheet.netAssets} indent={0} grand />
+            <Section title="Equity" />
+            <Blocks blocks={blocks('equity')} open={open} />
+            <Line label="Current Year Earnings" values={sheet.earnings} />
+            <Line label="Retained Earnings" values={sheet.retained} />
+            <Total label="Total Equity" values={sheet.netAssets} indent={0} />
+          </Statement>
+        )}
       </A4Paper>
       {drill && <DrillPanel cat={drill.cat} txns={txns} dateFrom={drill.from} dateTo={drill.to} onClose={() => setDrill(null)} />}
     </div>

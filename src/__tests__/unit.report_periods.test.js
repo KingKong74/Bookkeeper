@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildPeriods, columnLabel, presetRanges, presetLabel, addMonths, figure, bsSection, plSection, accountName, normaliseCompare, fyStartOf } from '../views/Reports/reportPeriods';
+import { buildPeriods, columnLabel, presetRanges, presetLabel, addMonths, figure, accountName, normaliseCompare, fyStartOf } from '../views/Reports/reportPeriods';
 
 describe('buildPeriods', () => {
   it('compares a financial year with the years before it', () => {
@@ -61,24 +61,6 @@ describe('figure', () => {
 });
 
 describe('sections', () => {
-  it('places balance sheet accounts', () => {
-    expect(bsSection({ bankType: 'checking' })).toBe('asset-current');
-    expect(bsSection({ bankType: 'credit_card' })).toBe('liability-current');
-    expect(bsSection({ bankType: 'loan' })).toBe('liability-noncurrent');
-    expect(bsSection({ t: 'asset', ac: 'Investments', l: 'Shares & ETFs' })).toBe('asset-noncurrent');
-    expect(bsSection({ t: 'asset', ac: 'Fixed Assets', l: 'Motor Vehicle' })).toBe('asset-fixed');
-    expect(bsSection({ t: 'asset', ac: 'Transfer Clearing', l: 'Transfer Clearing' })).toBe('asset-current');
-    expect(bsSection({ t: 'liability', ac: 'Non-Current Liabilities', l: 'HELP / HECS Debt' })).toBe('liability-noncurrent');
-    expect(bsSection({ t: 'liability', ac: 'Current Liabilities', l: 'Credit Card' })).toBe('liability-current');
-    expect(bsSection({ t: 'liability', ac: 'Liabilities', l: 'Home Loan / Mortgage' })).toBe('liability-noncurrent');
-    expect(bsSection({ t: 'liability', ac: 'Liabilities', l: 'GST' })).toBe('liability-current');
-  });
-  it('places profit and loss accounts', () => {
-    expect(plSection({ t: 'income', ac: 'Revenue', l: 'Sales' })).toBe('trading-income');
-    expect(plSection({ t: 'income', ac: 'Revenue', l: 'Interest Received' })).toBe('other-income');
-    expect(plSection({ t: 'expense', ac: 'Cost of Sales', l: 'Purchases' })).toBe('cost-of-sales');
-    expect(plSection({ t: 'expense', ac: 'Utilities', l: 'Electricity' })).toBe('operating-expenses');
-  });
   it('names sub-accounts after their parent', () => {
     const catMap = { p: { id: 'p', l: 'Motor Vehicles' }, c: { id: 'c', l: 'Registration & Insurance', parent_id: 'p' } };
     expect(accountName(catMap.c, catMap)).toBe('Motor Vehicles - Registration & Insurance');

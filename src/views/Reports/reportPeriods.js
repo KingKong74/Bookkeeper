@@ -128,53 +128,7 @@ export function figure(n) {
   return n < 0 ? `(${text})` : text;
 }
 
-// ── Sections ─────────────────────────────────────────────────────────────────
-
-const has = (text, pattern) => pattern.test(String(text || '').toLowerCase());
-
-/**
- * Where an account sits on the Balance Sheet. Bank accounts: cash and cards are current,
- * loans non-current. Chart accounts by their group and name.
- */
-export function bsSection(line) {
-  const words = `${line.ac ?? ''} ${line.account_group ?? ''} ${line.l ?? line.name ?? ''}`;
-  if (line.bankType) {
-    if (line.bankType === 'loan') return 'liability-noncurrent';
-    if (line.bankType === 'credit_card') return 'liability-current';
-    if (line.bankType === 'investment') return 'asset-noncurrent';
-    return 'asset-current';
-  }
-  if (line.t === 'asset') {
-    if (has(words, /non[- ]?current/)) return 'asset-noncurrent';
-    if (has(words, /fixed|plant|equipment|property|vehicle|depreciation|building|land|furniture|fit[- ]?out|computer equipment/)) return 'asset-fixed';
-    if (has(words, /invest|superannuation|shares|etf|long[- ]term|loan to|formation|borrowing/)) return 'asset-noncurrent';
-    return 'asset-current';
-  }
-  if (line.t === 'liability') {
-    if (has(words, /non[- ]?current/)) return 'liability-noncurrent';
-    if (has(words, /\bcurrent/)) return 'liability-current';
-    if (has(words, /mortgage|home loan|long[- ]term|hecs|\bhelp\b|\bloan/)) return 'liability-noncurrent';
-    return 'liability-current';
-  }
-  return 'equity';
-}
-
-export const BS_SECTIONS = {
-  'asset-current': 'Current Assets',
-  'asset-fixed': 'Fixed Assets',
-  'asset-noncurrent': 'Non-current Assets',
-  'liability-current': 'Current Liabilities',
-  'liability-noncurrent': 'Non-current Liabilities',
-};
-
-/** Where an account sits on the Profit & Loss. */
-export function plSection(cat) {
-  const words = `${cat.ac ?? ''} ${cat.l ?? ''}`;
-  if (cat.t === 'income') {
-    return has(words, /other income|interest|dividend|distribution|gain on|gambling|reimburse|rental|sundry/) ? 'other-income' : 'trading-income';
-  }
-  return has(words, /cost of (sales|goods)|\bcogs\b|direct cost|purchases|freight in|subcontract/) ? 'cost-of-sales' : 'operating-expenses';
-}
+// ── Names ────────────────────────────────────────────────────────────────────
 
 /** "Parent - Child" for a sub-account, as the reports print it. */
 export function accountName(cat, catMap) {

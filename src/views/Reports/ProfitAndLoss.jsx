@@ -1,8 +1,9 @@
 /**
  * views/Reports/ProfitAndLoss.jsx
- * Profit & Loss, laid out like a Xero statement: Trading Income, Cost of Sales, Gross Profit,
- * Other Income, Operating Expenses, Net Profit. One column per period (the range, then any
- * comparisons). Every figure opens the transactions behind it.
+ * Profit and Loss: Income and Expenses under the headings of the report layout (editable on the
+ * report, saved to the organisation), each heading with its accounts and a total, then Net
+ * Profit. One column per period (the range, then any comparisons). Every figure opens the
+ * transactions behind it.
  */
 import { useMemo, useState } from 'react';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
@@ -11,16 +12,12 @@ import { MetricCard } from '../../components/ui/index';
 import { fmtReport, filterByDateRange, buildPLFromJournals } from '../../utils/helpers';
 import { A4Paper } from './reportComponents';
 import { DrillPanel } from './DrillPanel';
-import { ReportControls, Statement, Section, Line, Total } from './ReportTable';
-import { buildPeriods, plSection, accountName, rangeText } from './reportPeriods';
+import { ReportControls, Statement, Section, Total, Blocks } from './ReportTable';
+import { LayoutEditor } from './LayoutEditor';
+import { useReportLayout } from '../../hooks/useReportLayout';
+import { buildPeriods, rangeText } from './reportPeriods';
+import { PL_SECTIONS, plItems, resolveLayout, sectionBlocks } from './reportLayout';
 import { includeUnpostedAllocations } from './reportHelpers';
-
-const SECTIONS = [
-  ['trading-income', 'Trading Income'],
-  ['cost-of-sales', 'Cost of Sales'],
-  ['other-income', 'Other Income'],
-  ['operating-expenses', 'Operating Expenses'],
-];
 
 /** { catId: amount } for one period: income as credits less debits, expenses the other way. */
 function periodAmounts({ hasJournals, journals, txns, catMap, accountMap, from, to }) {
@@ -39,51 +36,41 @@ function periodAmounts({ hasJournals, journals, txns, catMap, accountMap, from, 
 }
 
 export function ProfitAndLoss() {
-  const { txns, catMap, dateFrom, dateTo, journals, accounts } = useApp();
+  const { txns, cats, catMap, dateFrom, dateTo, journals, accounts } = useApp();
   const [drill, setDrill] = useState(null);
+  const [editing, setEditing] = useState(false);
   const [compare, setCompare] = useLocalStorage('ledger.ProfitAndLoss.compare', 'none');
   const [codes, setCodes] = useLocalStorage('ledger.ProfitAndLoss.codes', false);
+  const layout = useReportLayout('pl');
   const accountMap = useMemo(() => Object.fromEntries((accounts || []).map(a => [a.id, a])), [accounts]);
   const reportJournals = useMemo(() => includeUnpostedAllocations(journals, txns, catMap, accountMap), [journals, txns, catMap, accountMap]);
   const hasJournals = reportJournals.some(j => (j.journal_lines || j.lines || []).some(l => l.category_id));
   const periods = useMemo(() => buildPeriods(dateFrom, dateTo, compare), [dateFrom, dateTo, compare]);
+  const items = useMemo(() => plItems(cats || []), [cats]);
+  const groups = useMemo(() => resolveLayout(layout.saved, items, PL_SECTIONS), [layout.saved, items]);
 
-  const { sections, totals } = useMemo(() => {
+  const { rowsByKey, totals } = useMemo(() => {
     const amounts = periods.map(p => periodAmounts({ hasJournals, journals: reportJournals, txns, catMap, accountMap, from: p.from, to: p.to }));
-    const ids = [...new Set(amounts.flatMap(a => Object.keys(a)))]
-      .filter(id => catMap[id] && amounts.some(a => Math.abs(a[id] || 0) > 0.005));
-    const bySection = Object.fromEntries(SECTIONS.map(([key]) => [key, []]));
-    for (const id of ids) {
+    const map = new Map();
+    const sum = { income: periods.map(() => 0), expense: periods.map(() => 0) };
+    for (const id of new Set(amounts.flatMap(a => Object.keys(a)))) {
       const cat = catMap[id];
-      const name = accountName(cat, catMap);
-      bySection[plSection(cat)].push({ cat, label: codes && cat.code ? `${cat.code}  ${name}` : name, sortKey: name.toLowerCase(), values: amounts.map(a => a[id] || 0) });
+      const values = amounts.map(a => a[id] || 0);
+      if (!cat || values.every(v => Math.abs(v) < 0.005)) continue;
+      map.set(id, { key: id, cat, name: cat.l, label: codes && cat.code ? `${cat.code}  ${cat.l}` : cat.l, values });
+      values.forEach((v, i) => { sum[cat.t][i] += v; });
     }
-    for (const rows of Object.values(bySection)) rows.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
-    const sum = key => periods.map((_, i) => bySection[key].reduce((s, row) => s + row.values[i], 0));
-    const t = Object.fromEntries(SECTIONS.map(([key]) => [key, sum(key)]));
-    const gross = periods.map((_, i) => t['trading-income'][i] - t['cost-of-sales'][i]);
-    const net = periods.map((_, i) => gross[i] + t['other-income'][i] - t['operating-expenses'][i]);
-    return { sections: bySection, totals: { ...t, gross, net } };
+    return { rowsByKey: map, totals: { ...sum, net: periods.map((_, i) => sum.income[i] - sum.expense[i]) } };
   }, [periods, hasJournals, reportJournals, txns, catMap, accountMap, codes]);
 
-  const income = totals['trading-income'][0] + totals['other-income'][0];
-  const expenses = totals['cost-of-sales'][0] + totals['operating-expenses'][0];
+  const income = totals.income[0];
+  const expenses = totals.expense[0];
   const net = totals.net[0];
-  const open = cat => index => setDrill({ cat, from: periods[index].from, to: periods[index].to });
+  const open = row => index => setDrill({ cat: row.cat, from: periods[index].from, to: periods[index].to });
   const columns = periods.map(p => ({ label: p.label, title: rangeText(p.from, p.to) }));
-  const empty = Object.values(sections).every(rows => !rows.length);
-
-  function block(key, title) {
-    const rows = sections[key];
-    if (!rows.length) return null;
-    return (
-      <>
-        <Section title={title} />
-        {rows.map(row => <Line key={row.cat.id} label={row.label} values={row.values} open={open(row.cat)} />)}
-        <Total label={`Total ${title}`} values={totals[key]} />
-      </>
-    );
-  }
+  const incomeBlocks = sectionBlocks(groups, 'income', rowsByKey);
+  const expenseBlocks = sectionBlocks(groups, 'expense', rowsByKey);
+  const names = useMemo(() => new Map(items.filter(item => item.active || rowsByKey.has(item.key)).map(item => [item.key, item.name])), [items, rowsByKey]);
 
   return (
     <div>
@@ -95,16 +82,35 @@ export function ProfitAndLoss() {
         <MetricCard label="Net profit / (loss)" value={fmtReport(net)} valueClass={net >= 0 ? 'vp' : 'vn'} />
         <MetricCard label="Expense ratio" value={`${income > 0 ? Math.round((Math.abs(expenses) / income) * 100) : 0}%`} valueClass="va" />
       </div>
+      <div className="xr-tools">
+        {!editing && <button type="button" className="xl-btn" onClick={() => setEditing(true)}>Edit layout</button>}
+      </div>
       <A4Paper title="Profit and Loss" wide={periods.length > 2} subtitle={`For the period ${rangeText(dateFrom, dateTo)}`}>
-        <Statement columns={columns}>
-          {empty && <div className="xr-note">No income or expenses in this period.</div>}
-          {block('trading-income', 'Trading Income')}
-          {sections['cost-of-sales'].length > 0 && block('cost-of-sales', 'Cost of Sales')}
-          {(sections['trading-income'].length > 0 || sections['cost-of-sales'].length > 0) && <Total label="Gross Profit" values={totals.gross} indent={0} />}
-          {block('other-income', 'Other Income')}
-          {block('operating-expenses', 'Operating Expenses')}
-          {!empty && <Total label="Net Profit" values={totals.net} indent={0} grand />}
-        </Statement>
+        {editing ? (
+          <LayoutEditor sections={PL_SECTIONS} groups={groups} names={names}
+            onSave={async next => { await layout.save(next); setEditing(false); }}
+            onReset={async () => { await layout.save(null); setEditing(false); }}
+            onCancel={() => setEditing(false)} />
+        ) : (
+          <Statement columns={columns}>
+            {!incomeBlocks.length && !expenseBlocks.length && <div className="xr-note">No income or expenses in this period.</div>}
+            {incomeBlocks.length > 0 && (
+              <>
+                <Section title="Income" />
+                <Blocks blocks={incomeBlocks} open={open} />
+                <Total label="Total Income" values={totals.income} indent={0} />
+              </>
+            )}
+            {expenseBlocks.length > 0 && (
+              <>
+                <Section title="Expenses" />
+                <Blocks blocks={expenseBlocks} open={open} />
+                <Total label="Total Expenses" values={totals.expense} indent={0} />
+              </>
+            )}
+            {(incomeBlocks.length > 0 || expenseBlocks.length > 0) && <Total label="Net Profit" values={totals.net} indent={0} grand />}
+          </Statement>
+        )}
       </A4Paper>
       {drill && <DrillPanel cat={drill.cat} txns={txns} dateFrom={drill.from} dateTo={drill.to} onClose={() => setDrill(null)} />}
     </div>
