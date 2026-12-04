@@ -269,14 +269,12 @@ describe('BalanceSheet — bank accounts always visible', () => {
     const src = fs.readFileSync(path.join(process.cwd(), 'src', 'views/Reports/BalanceSheet.jsx'), 'utf-8');
     // allTxns = txns (context) — matches BankAccounts.jsx formula exactly
     // Previously fetched all-time txns which caused double-counting with Basiq ob
-    expect(src).toContain('allTxns = txns');
-    expect(src).toContain('account_id === a.id');
+    expect(src).toContain('(txns || []).filter(t => t.account_id === a.id && t.date <= asAt)');
   });
   it('renders bank accounts without requiring hasJournals', () => {
     const src = fs.readFileSync(path.join(process.cwd(), 'src', 'views/Reports/BalanceSheet.jsx'), 'utf-8');
-    // liquidAccounts rendering should not be inside a hasJournals ternary gate
-    expect(src).toContain('liquidAccounts.map');
-    // Bank accounts always show comment
-    expect(src).toContain('always show');
+    // Bank balances come from transactions for every column, not only when journals exist.
+    expect(src).toContain('Bank accounts: opening balance plus every transaction to the date.');
+    expect(src).not.toMatch(/hasJournals\s*\?[^:]*for \(const a of accounts/);
   });
 });

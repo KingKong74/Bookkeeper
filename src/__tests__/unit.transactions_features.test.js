@@ -458,17 +458,18 @@ describe('BalanceSheet — drill on accounts', () => {
     expect(bsRowSig).toContain('clickable');
   });
 
-  it('BalanceSheet has drillBS state', async () => {
+  it('BalanceSheet has drill state', async () => {
     const fs = await import('fs');
     const src = ['../views/Reports/TrialBalance.jsx','../views/Reports/ProfitAndLoss.jsx','../views/Reports/BalanceSheet.jsx','../views/Reports/PayeeReport.jsx','../views/Reports/DrillPanel.jsx','../views/Reports/reportComponents.jsx','../views/Reports/reportHelpers.js'].map(p=>fs.readFileSync(new URL(p,import.meta.url),'utf-8')).join('\n');
-    expect(src).toContain('drillBS');
-    expect(src).toContain('setDrillBS');
+    const bs = fs.readFileSync(new URL('../views/Reports/BalanceSheet.jsx', import.meta.url), 'utf-8');
+    expect(bs).toContain('const [drill, setDrill] = useState(null)');
   });
 
-  it('BalanceSheet renders DrillPanel for drillBS', async () => {
+  it('BalanceSheet renders DrillPanel for a drill', async () => {
     const fs = await import('fs');
     const src = ['../views/Reports/TrialBalance.jsx','../views/Reports/ProfitAndLoss.jsx','../views/Reports/BalanceSheet.jsx','../views/Reports/PayeeReport.jsx','../views/Reports/DrillPanel.jsx','../views/Reports/reportComponents.jsx','../views/Reports/reportHelpers.js'].map(p=>fs.readFileSync(new URL(p,import.meta.url),'utf-8')).join('\n');
-    expect(src.includes('drillBS && <DrillPanel') || src.includes('drillBS && <ReportDrillPanel')).toBe(true);
+    const bs = fs.readFileSync(new URL('../views/Reports/BalanceSheet.jsx', import.meta.url), 'utf-8');
+    expect(bs).toContain('drill && <DrillPanel');
   });
 });
 

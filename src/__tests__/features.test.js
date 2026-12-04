@@ -107,7 +107,7 @@ describe('Reports', () => {
   it('drill panel',            () => expect(has(f,'function ReportDrillPanel') || has(f,'function DrillPanel')).toBe(true));
   it('compare bar',            () => expect(has(f,'function CompareBar')).toBe(true));
   it('prior period',           () => expect(has(f,'priorPeriod')).toBe(true));
-  it('P&L clickable rows',     () => expect(has(f,'setDrill(c)')).toBe(true));
+  it('P&L figures open transactions', () => expect(has(f,'setDrill({ cat')).toBe(true));
   it('BS CC liabilities',      () => expect(has(f,'credit_card')).toBe(true));
   it('trial balance',          () => expect(has(f,'TrialBalance')).toBe(true));
 });

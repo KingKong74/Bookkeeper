@@ -1,77 +1,112 @@
 /**
  * views/Reports/ProfitAndLoss.jsx
- * Profit & Loss report with comparison and sub-account grouping.
+ * Profit & Loss, laid out like a Xero statement: Trading Income, Cost of Sales, Gross Profit,
+ * Other Income, Operating Expenses, Net Profit. One column per period (the range, then any
+ * comparisons). Every figure opens the transactions behind it.
  */
-import React, { useState, useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
 import { useApp } from '../../context/AppContext';
-import { PeriodBar } from '../../components/ui/PeriodBar';
 import { MetricCard } from '../../components/ui/index';
-import { fmt, fmtReport, fmtSigned, filterByDateRange, buildPLFromJournals, dateRangeLabel } from '../../utils/helpers';
-import { A4Paper, CompareBar, CompareHeader, StHead, StRow, StGroupTotal, StTotal, StGrand, MonoContext } from './reportComponents';
+import { fmtReport, filterByDateRange, buildPLFromJournals } from '../../utils/helpers';
+import { A4Paper } from './reportComponents';
 import { DrillPanel } from './DrillPanel';
-import { includeUnpostedAllocations, getPriorDates, addPLParents, subCodeLabel } from './reportHelpers';
+import { ReportControls, Statement, Section, Line, Total } from './ReportTable';
+import { buildPeriods, plSection, accountName, rangeText } from './reportPeriods';
+import { includeUnpostedAllocations } from './reportHelpers';
+
+const SECTIONS = [
+  ['trading-income', 'Trading Income'],
+  ['cost-of-sales', 'Cost of Sales'],
+  ['other-income', 'Other Income'],
+  ['operating-expenses', 'Operating Expenses'],
+];
+
+/** { catId: amount } for one period: income as credits less debits, expenses the other way. */
+function periodAmounts({ hasJournals, journals, txns, catMap, accountMap, from, to }) {
+  const out = {};
+  if (hasJournals) {
+    const pl = buildPLFromJournals(journals, from, to, catMap, accountMap);
+    for (const line of pl.allLines) out[line.id] = line.t === 'income' ? line.cr - line.dr : line.dr - line.cr;
+    return out;
+  }
+  for (const t of filterByDateRange(txns, from, to)) {
+    const cat = catMap[t.cat];
+    if (!cat || (cat.t !== 'income' && cat.t !== 'expense')) continue;
+    out[cat.id] = (out[cat.id] || 0) + (cat.t === 'income' ? t.amt : -t.amt);
+  }
+  return out;
+}
 
 export function ProfitAndLoss() {
-  const{txns,catMap,dateFrom,dateTo,journals,accounts}=useApp();
-  const[drill,setDrill]=useState(null);
-  const[compare,setCompare]=useLocalStorage('ledger.ProfitAndLoss.compare', 'none');
-  const[mono,setMono]=useLocalStorage('ledger.ProfitAndLoss.mono', false);
-  const priorDates=getPriorDates(compare,dateFrom,dateTo);
-  const accountMap=useMemo(()=>Object.fromEntries((accounts||[]).map(a=>[a.id,a])),[accounts]);
+  const { txns, catMap, dateFrom, dateTo, journals, accounts } = useApp();
+  const [drill, setDrill] = useState(null);
+  const [compare, setCompare] = useLocalStorage('ledger.ProfitAndLoss.compare', 'none');
+  const [codes, setCodes] = useLocalStorage('ledger.ProfitAndLoss.codes', false);
+  const accountMap = useMemo(() => Object.fromEntries((accounts || []).map(a => [a.id, a])), [accounts]);
   const reportJournals = useMemo(() => includeUnpostedAllocations(journals, txns, catMap, accountMap), [journals, txns, catMap, accountMap]);
-  const hasJournals=reportJournals.some(j=>(j.journal_lines||j.lines||[]).some(l=>l.category_id));
-  const rawPL=useMemo(()=>buildPLFromJournals(reportJournals,dateFrom,dateTo,catMap,accountMap),[reportJournals,dateFrom,dateTo,catMap,accountMap]);
-  const rawPLP=useMemo(()=>priorDates?buildPLFromJournals(reportJournals,priorDates[0],priorDates[1],catMap,accountMap):null,[reportJournals,priorDates,catMap,accountMap]);
-  const pl=rawPL?{...rawPL,incomeLines:addPLParents(rawPL.incomeLines,catMap),expenseLines:addPLParents(rawPL.expenseLines,catMap)}:rawPL;
-  const plP=rawPLP?{...rawPLP,incomeLines:addPLParents(rawPLP.incomeLines,catMap),expenseLines:addPLParents(rawPLP.expenseLines,catMap)}:rawPLP;
-  const ft=useMemo(()=>filterByDateRange(txns,dateFrom,dateTo),[txns,dateFrom,dateTo]);
-  const ftP=useMemo(()=>priorDates?filterByDateRange(txns,priorDates[0],priorDates[1]):[],[txns,priorDates]);
-  function buildByCat(transactions){const byCat={};transactions.forEach(t=>{const c=catMap[t.cat];if(!c)return;if(c.t==='income'&&t.amt<=0)return;if(c.t==='expense'&&t.amt>=0)return;if(!byCat[c.id])byCat[c.id]={...c,total:0};byCat[c.id].total+=t.amt;});return byCat;}
-  const byCat=useMemo(()=>buildByCat(ft),[ft]);
-  const byCatP=useMemo(()=>compare!=='none'?buildByCat(ftP):{},[ftP,compare]);
-  const incomeLines=hasJournals?pl.incomeLines:Object.values(byCat).filter(c=>c.t==='income');
-  const expenseLines=hasJournals?pl.expenseLines:Object.values(byCat).filter(c=>c.t==='expense');
-  const totalIncome=hasJournals?pl.totalIncome:Object.values(byCat).filter(c=>c.t==='income').reduce((s,c)=>s+c.total,0);
-  const totalExpense=hasJournals?pl.totalExpense:Math.abs(Object.values(byCat).filter(c=>c.t==='expense').reduce((s,c)=>s+c.total,0));
-  const netProfit=hasJournals?pl.netProfit:totalIncome-totalExpense;
-  const totalIncomeP=hasJournals?(plP?.totalIncome??0):Object.values(byCatP).filter(c=>c.t==='income').reduce((s,c)=>s+c.total,0);
-  const totalExpenseP=hasJournals?(plP?.totalExpense??0):Math.abs(Object.values(byCatP).filter(c=>c.t==='expense').reduce((s,c)=>s+c.total,0));
-  const netProfitP=hasJournals?(plP?.netProfit??0):totalIncomeP-totalExpenseP;
-  const priorLabel=priorDates?dateRangeLabel(priorDates[0],priorDates[1]):'';
-  function renderLines(lines,isExpense){if(!lines?.length)return<StRow label={`No ${isExpense?'expenses':'income'} in period`} value="" indent/>;const lineIds=new Set(lines.map(x=>x.id));const parents=lines.filter(x=>!x.parent_id||!lineIds.has(x.parent_id));const childrenOf=id=>lines.filter(x=>x.parent_id===id);return parents.flatMap(c=>{const kids=childrenOf(c.id),hasKids=kids.length>0;const getVal=item=>hasJournals?(isExpense?item.dr-item.cr:item.cr-item.dr):(isExpense?Math.abs(item.total):item.total);const val=fmtReport(getVal(c));const priorC=hasJournals?(isExpense?plP?.expenseLines:plP?.incomeLines)?.find(x=>x.id===c.id):byCatP[c.id];const valB=compare!=='none'?(priorC?fmt(getVal(priorC)):'—'):undefined;const vcls=(v)=>isExpense?(v>=0?'vn':'vp'):(v>=0?'vp':'vn');const kidsTotal=kids.reduce((s,ch)=>s+getVal(ch),0),ownVal=c.synthetic?0:getVal(c),groupTotal=hasKids?ownVal+kidsTotal:null;const groupTotalB=hasKids&&compare!=='none'?(()=>{const pKids=kids.reduce((s,ch)=>{const p=hasJournals?(isExpense?plP?.expenseLines:plP?.incomeLines)?.find(x=>x.id===ch.id):byCatP[ch.id];return s+(p?getVal(p):0);},0);const pOwn=c.synthetic?0:(priorC?getVal(priorC):0);return fmt(pOwn+pKids);})():undefined;const lbl=c.code?`${subCodeLabel(c.code,!!c.parent_id)||c.code}  ${c.l}`:c.l;return[hasKids?<StRow key={c.id} label={c.code?`${c.code}  ${c.l}`:c.l} value="" indent isParentHeader/>:<StRow key={c.id} label={lbl} value={val} valueB={valB} indent clickable onClick={()=>setDrill(c)} valueClass={vcls(getVal(c))}/>,
-    ...kids.map(ch=>{const cv=fmtReport(getVal(ch));const pch=hasJournals?(isExpense?plP?.expenseLines:plP?.incomeLines)?.find(x=>x.id===ch.id):byCatP[ch.id];const cvB=compare!=='none'?(pch?fmt(getVal(pch)):'—'):undefined;const sub=ch.code?.includes('/')?`/${ch.code.split('/')[1]}  ${ch.l}`:ch.l;return<StRow key={ch.id} label={sub} value={cv} valueB={cvB} sub clickable onClick={()=>setDrill(ch)} valueClass={vcls(getVal(c))}/>;}),
-    hasKids&&<StGroupTotal key={c.id+'-total'} label={c.l} value={fmt(groupTotal)} valueB={groupTotalB} valueClass={vcls(getVal(c))}/>,].filter(Boolean);});}
-  return(
-    <MonoContext.Provider value={mono}>
-      <div>
-        <PeriodBar/>
-        <div className="metrics">
-          <MetricCard label="Total income" value={fmtReport(totalIncome)} valueClass={mono ? '' : (totalIncome>=0?'vp':'vn')}/>
-          <MetricCard label="Total expenses" value={fmtReport(totalExpense)} valueClass={mono ? '' : (totalExpense>=0?'vn':'vp')}/>
-          <MetricCard label="Net profit / (loss)" value={fmtReport(netProfit)} valueClass={mono ? '' : (netProfit>=0?'vp':'vn')}/>
-          <MetricCard label="Expense ratio" value={`${totalIncome>0?Math.round(Math.abs(totalExpense)/totalIncome*100):0}%`} valueClass={mono ? '' : 'va'}/>
-        </div>
-        <div style={{ display:'flex', justifyContent:'flex-end', padding:'4px 12px 0', gap:6 }}>
-          <button aria-pressed={mono} onClick={() => setMono(m => !m)} style={{ fontSize:11, padding:'3px 10px', borderRadius:'var(--rr)', border:'0.5px solid var(--bd2)', background: mono ? 'var(--sand3)' : 'transparent', color:'var(--stone2)', cursor:'pointer', fontFamily:'var(--font-sans)' }}>
-            {mono ? '◑ Colour off' : '◐ Colour on'}
-          </button>
-        </div>
-        <CompareBar compare={compare} setCompare={setCompare}/>
-        <A4Paper title="Profit & Loss" wide={compare!=='none'} subtitle={dateRangeLabel(dateFrom,dateTo)}>
-          <div style={{ padding:'20px 0 0' }}>
-            {compare!=='none'&&<CompareHeader labelA={dateRangeLabel(dateFrom,dateTo)} labelB={priorLabel}/>}
-            <StHead>Income</StHead>{renderLines(incomeLines,false)}
-            <StTotal label="Total Income" value={fmtReport(totalIncome)} valueB={compare!=='none'?fmtReport(totalIncomeP):undefined} valueClass={totalIncome>=0?'vp':'vn'}/>
-            <div style={{ height:8 }}/><StHead>Expenses</StHead>{renderLines(expenseLines,true)}
-            <StTotal label="Total Expenses" value={fmtReport(totalExpense)} valueB={compare!=='none'?fmtReport(totalExpenseP):undefined} valueClass={totalExpense>=0?'vn':'vp'}/>
-            <StGrand label="Net Profit / (Loss)" value={fmtReport(netProfit)} valueClass={netProfit>=0?'vp':'vn'}/>
-            {compare!=='none'&&<div style={{ padding:'6px 32px', fontSize:12, color:'var(--stone)' }}>Prior period net: <span className={mono ? '' : (netProfitP>=0?'vp':'vn')} style={{ fontWeight:500 }}>{fmt(netProfitP)}</span>{' · '}Variance: <span className={mono ? '' : ((netProfit-netProfitP)>=0?'vp':'vn')} style={{ fontWeight:500 }}>{fmtSigned(netProfit-netProfitP)}</span></div>}
-            <div style={{ height:24 }}/>
-          </div>
-        </A4Paper>
-        {drill&&<DrillPanel cat={drill} txns={txns} dateFrom={dateFrom} dateTo={dateTo} onClose={()=>setDrill(null)}/>}
+  const hasJournals = reportJournals.some(j => (j.journal_lines || j.lines || []).some(l => l.category_id));
+  const periods = useMemo(() => buildPeriods(dateFrom, dateTo, compare), [dateFrom, dateTo, compare]);
+
+  const { sections, totals } = useMemo(() => {
+    const amounts = periods.map(p => periodAmounts({ hasJournals, journals: reportJournals, txns, catMap, accountMap, from: p.from, to: p.to }));
+    const ids = [...new Set(amounts.flatMap(a => Object.keys(a)))]
+      .filter(id => catMap[id] && amounts.some(a => Math.abs(a[id] || 0) > 0.005));
+    const bySection = Object.fromEntries(SECTIONS.map(([key]) => [key, []]));
+    for (const id of ids) {
+      const cat = catMap[id];
+      const name = accountName(cat, catMap);
+      bySection[plSection(cat)].push({ cat, label: codes && cat.code ? `${cat.code}  ${name}` : name, sortKey: name.toLowerCase(), values: amounts.map(a => a[id] || 0) });
+    }
+    for (const rows of Object.values(bySection)) rows.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+    const sum = key => periods.map((_, i) => bySection[key].reduce((s, row) => s + row.values[i], 0));
+    const t = Object.fromEntries(SECTIONS.map(([key]) => [key, sum(key)]));
+    const gross = periods.map((_, i) => t['trading-income'][i] - t['cost-of-sales'][i]);
+    const net = periods.map((_, i) => gross[i] + t['other-income'][i] - t['operating-expenses'][i]);
+    return { sections: bySection, totals: { ...t, gross, net } };
+  }, [periods, hasJournals, reportJournals, txns, catMap, accountMap, codes]);
+
+  const income = totals['trading-income'][0] + totals['other-income'][0];
+  const expenses = totals['cost-of-sales'][0] + totals['operating-expenses'][0];
+  const net = totals.net[0];
+  const open = cat => index => setDrill({ cat, from: periods[index].from, to: periods[index].to });
+  const columns = periods.map(p => ({ label: p.label, title: rangeText(p.from, p.to) }));
+  const empty = Object.values(sections).every(rows => !rows.length);
+
+  function block(key, title) {
+    const rows = sections[key];
+    if (!rows.length) return null;
+    return (
+      <>
+        <Section title={title} />
+        {rows.map(row => <Line key={row.cat.id} label={row.label} values={row.values} open={open(row.cat)} />)}
+        <Total label={`Total ${title}`} values={totals[key]} />
+      </>
+    );
+  }
+
+  return (
+    <div>
+      <ReportControls key={`${dateFrom}|${dateTo}|${compare}`} compare={compare} onCompare={setCompare}
+        more={[{ id: 'codes', label: 'Show account codes', checked: codes, onChange: setCodes }]} />
+      <div className="metrics">
+        <MetricCard label="Total income" value={fmtReport(income)} valueClass={income >= 0 ? 'vp' : 'vn'} />
+        <MetricCard label="Total expenses" value={fmtReport(expenses)} valueClass={expenses >= 0 ? 'vn' : 'vp'} />
+        <MetricCard label="Net profit / (loss)" value={fmtReport(net)} valueClass={net >= 0 ? 'vp' : 'vn'} />
+        <MetricCard label="Expense ratio" value={`${income > 0 ? Math.round((Math.abs(expenses) / income) * 100) : 0}%`} valueClass="va" />
       </div>
-    </MonoContext.Provider>
+      <A4Paper title="Profit and Loss" wide={periods.length > 2} subtitle={`For the period ${rangeText(dateFrom, dateTo)}`}>
+        <Statement columns={columns}>
+          {empty && <div className="xr-note">No income or expenses in this period.</div>}
+          {block('trading-income', 'Trading Income')}
+          {sections['cost-of-sales'].length > 0 && block('cost-of-sales', 'Cost of Sales')}
+          {(sections['trading-income'].length > 0 || sections['cost-of-sales'].length > 0) && <Total label="Gross Profit" values={totals.gross} indent={0} />}
+          {block('other-income', 'Other Income')}
+          {block('operating-expenses', 'Operating Expenses')}
+          {!empty && <Total label="Net Profit" values={totals.net} indent={0} grand />}
+        </Statement>
+      </A4Paper>
+      {drill && <DrillPanel cat={drill.cat} txns={txns} dateFrom={drill.from} dateTo={drill.to} onClose={() => setDrill(null)} />}
+    </div>
   );
 }

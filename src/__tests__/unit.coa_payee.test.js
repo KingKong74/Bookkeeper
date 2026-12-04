@@ -215,7 +215,7 @@ describe('BalanceSheet — drill on bank account lines', () => {
   it('source creates synthetic bsCat for bank lines', async () => {
     const fs = await import('fs');
     const src = ['../views/Reports/TrialBalance.jsx','../views/Reports/ProfitAndLoss.jsx','../views/Reports/BalanceSheet.jsx','../views/Reports/PayeeReport.jsx','../views/Reports/DrillPanel.jsx'].map(p=>fs.readFileSync(new URL(p,import.meta.url),'utf-8')).join('\n');
-    expect(src).toContain('_isBankDrill:true');
+    expect(src).toMatch(/_isBankDrill:\s*true/);
   });
 
   it('DrillPanel filters by account_id when _isBankDrill', async () => {

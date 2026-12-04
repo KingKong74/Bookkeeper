@@ -1,0 +1,139 @@
+/**
+ * views/Reports/ReportTable.jsx
+ * The reports' date bar (date range, compare with, more, update) and the statement table:
+ * section headings, account rows whose figures open the transactions behind them, totals.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { useApp } from '../../context/AppContext';
+import { COMPARE_OPTIONS, normaliseCompare, presetRanges, presetLabel, figure } from './reportPeriods';
+
+function useDismiss(open, close) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = event => { if (!ref.current?.contains(event.target)) close(); };
+    const onKey = event => { if (event.key === 'Escape') close(); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open, close]);
+  return ref;
+}
+
+/**
+ * Date range (with presets), Compare with, More (report options) and Update. Nothing changes
+ * until Update. Remount it (key) when the applied values change so the draft starts from them.
+ */
+export function ReportControls({ compare, onCompare, more = [] }) {
+  const { dateFrom, dateTo, setReportPeriod } = useApp();
+  const [from, setFrom] = useState(dateFrom);
+  const [to, setTo] = useState(dateTo);
+  const [cmp, setCmp] = useState(normaliseCompare(compare));
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const presetsRef = useDismiss(presetsOpen, () => setPresetsOpen(false));
+  const moreRef = useDismiss(moreOpen, () => setMoreOpen(false));
+  const dirty = from !== dateFrom || to !== dateTo || cmp !== normaliseCompare(compare);
+  const valid = from && to && from <= to;
+
+  function update() {
+    if (!valid) return;
+    const fy = /^(\d{4})-07-01$/.exec(from);
+    const fyMode = fy && to === `${Number(fy[1]) + 1}-06-30` ? Number(fy[1]) : 'custom';
+    setReportPeriod({ dateFrom: from, dateTo: to, fyMode });
+    onCompare(cmp);
+  }
+
+  return (
+    <form className="xr-bar" onSubmit={event => { event.preventDefault(); update(); }}>
+      <div className="xr-field">
+        <span className="xr-lbl"><b>Date range:</b> {presetLabel(from, to)}</span>
+        <div className="xr-range" ref={presetsRef}>
+          <input type="date" aria-label="From" value={from} max={to || undefined} onChange={event => setFrom(event.target.value)} />
+          <input type="date" aria-label="To" value={to} min={from || undefined} onChange={event => setTo(event.target.value)} />
+          <button type="button" className="xr-caret" aria-label="Choose a date range" aria-haspopup="menu" aria-expanded={presetsOpen}
+            onClick={() => setPresetsOpen(value => !value)}>▾</button>
+          {presetsOpen && (
+            <div className="xr-menu" role="menu">
+              {presetRanges().map(preset => (
+                <button key={preset.id} type="button" role="menuitem"
+                  className={preset.from === from && preset.to === to ? 'on' : ''}
+                  onClick={() => { setFrom(preset.from); setTo(preset.to); setPresetsOpen(false); }}>
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      <label className="xr-field">
+        <span className="xr-lbl"><b>Compare with</b></span>
+        <select value={cmp} onChange={event => setCmp(event.target.value)}>
+          {COMPARE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
+      <span className="xr-gap" />
+      {more.length > 0 && (
+        <div className="xr-more" ref={moreRef}>
+          <button type="button" className="xr-btn" aria-haspopup="menu" aria-expanded={moreOpen} onClick={() => setMoreOpen(value => !value)}>⋮ More</button>
+          {moreOpen && (
+            <div className="xr-menu xr-menu-right" role="menu">
+              {more.map(option => (
+                <label key={option.id} className="xr-check" role="menuitemcheckbox" aria-checked={option.checked}>
+                  <input type="checkbox" checked={option.checked} onChange={event => option.onChange(event.target.checked)} />
+                  {option.label}
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <button type="submit" className={`xr-btn xr-btn-primary${dirty ? ' dirty' : ''}`} disabled={!valid}>Update</button>
+    </form>
+  );
+}
+
+/** A figure that opens the transactions behind it. Zero is a dash, not a link. */
+export function Amount({ value, onOpen, title }) {
+  if (!onOpen || value == null || Math.abs(value) < 0.005) return <span className="xr-num">{figure(value)}</span>;
+  return <button type="button" className="xr-num xr-link" title={title} onClick={onOpen}>{figure(value)}</button>;
+}
+
+/** The statement: a header row of column labels, then rows. */
+export function Statement({ columns, labelHeader = '', children }) {
+  return (
+    <div className="xr" role="table" style={{ '--xr-cols': columns.length }}>
+      <div className="xr-row xr-head" role="row">
+        <span role="columnheader">{labelHeader}</span>
+        {columns.map((column, index) => <span key={index} role="columnheader" title={column.title}>{column.label}</span>)}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function Section({ title, level = 1 }) {
+  return <div className={`xr-row xr-sec xr-sec-${level}`} role="row"><span role="rowheader">{title}</span></div>;
+}
+
+/** An account row: its name, then one figure per column. */
+export function Line({ label, values, open, indent = 1 }) {
+  return (
+    <div className={`xr-row xr-line xr-in-${indent}`} role="row">
+      <span role="rowheader">{label}</span>
+      {values.map((value, index) => (
+        <span key={index} role="cell"><Amount value={value} onOpen={open ? () => open(index) : null} /></span>
+      ))}
+    </div>
+  );
+}
+
+/** A total: bold, ruled above. `grand` for Net Profit / Net Assets. */
+export function Total({ label, values, indent = 1, grand = false }) {
+  return (
+    <div className={`xr-row xr-total xr-in-${indent}${grand ? ' xr-grand' : ''}`} role="row">
+      <span role="rowheader">{label}</span>
+      {values.map((value, index) => <span key={index} role="cell" className="xr-num">{figure(value)}</span>)}
+    </div>
+  );
+}
