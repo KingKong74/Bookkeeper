@@ -36,12 +36,17 @@ export function ReportControls({ compare, onCompare, more = [] }) {
   const dirty = from !== dateFrom || to !== dateTo || cmp !== normaliseCompare(compare);
   const valid = from && to && from <= to;
 
-  function update() {
+  function update(nextCompare = cmp) {
     if (!valid) return;
     const fy = /^(\d{4})-07-01$/.exec(from);
     const fyMode = fy && to === `${Number(fy[1]) + 1}-06-30` ? Number(fy[1]) : 'custom';
-    setReportPeriod({ dateFrom: from, dateTo: to, fyMode });
-    onCompare(cmp);
+    if (from !== dateFrom || to !== dateTo) setReportPeriod({ dateFrom: from, dateTo: to, fyMode });
+    onCompare(nextCompare);
+  }
+  // Picking a comparison applies straight away (with any dates typed but not yet applied).
+  function chooseCompare(value) {
+    setCmp(value);
+    if (valid) update(value);
   }
 
   return (
@@ -68,7 +73,7 @@ export function ReportControls({ compare, onCompare, more = [] }) {
       </div>
       <label className="xr-field">
         <span className="xr-lbl"><b>Compare with</b></span>
-        <select value={cmp} onChange={event => setCmp(event.target.value)}>
+        <select value={cmp} onChange={event => chooseCompare(event.target.value)}>
           {COMPARE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
