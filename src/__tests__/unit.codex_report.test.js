@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildCodexReport, reportSince } from '../utils/codexReport';
-import { reviewByRule, ruleMatches } from '../../scripts/lib/codexRules.mjs';
+import { reviewByRule, ruleMatches, applyAgentSettings } from '../../scripts/lib/codexRules.mjs';
 
 const NOW = Date.parse('2026-12-04T09:00:00+10:00');
 const at = days => new Date(NOW - days * 864e5).toISOString();
@@ -92,5 +92,33 @@ describe('Worker saved-rule matching', () => {
   });
   it('ignores rules whose category is not offered', () => {
     expect(reviewByRule({ id: 't', description: 'BP', amount: -1 }, [{ keyword: 'bp', categoryId: 'gone' }], categories)).toBeNull();
+  });
+});
+
+describe('Worker agent settings', () => {
+  const codex = { method: 'codex', confidence: 70, review_flag: 'none', reason: 'Coffee shop.', proposal_keyword: 'cafe', proposal_category_id: 'c1', rule_note: 'Always food.' };
+  const rule = { method: 'rule', confidence: null, review_flag: 'none', reason: 'Saved rule.', proposal_keyword: '', proposal_category_id: null, rule_note: '' };
+
+  it('changes nothing with default settings', () => {
+    expect(applyAgentSettings([codex, rule], undefined)).toEqual([codex, rule]);
+  });
+
+  it('flags Codex allocations below the threshold, but not saved-rule ones', () => {
+    const [a, b] = applyAgentSettings([codex, rule], { minConfidence: 80 });
+    expect(a.review_flag).toBe('uncertain');
+    expect(a.reason).toBe('Coffee shop. Below your 80% confidence threshold.');
+    expect(b).toEqual(rule);
+    expect(applyAgentSettings([codex], { minConfidence: 70 })[0].review_flag).toBe('none');
+  });
+
+  it('keeps an existing flag', () => {
+    const [a] = applyAgentSettings([{ ...codex, review_flag: 'transfer_refund' }], { minConfidence: 95 });
+    expect(a.review_flag).toBe('transfer_refund');
+    expect(a.reason).toBe('Coffee shop.');
+  });
+
+  it('drops rule proposals when proposeRules is off', () => {
+    const [a] = applyAgentSettings([codex], { proposeRules: false });
+    expect(a).toMatchObject({ proposal_keyword: '', proposal_category_id: null, rule_note: '' });
   });
 });

@@ -43,3 +43,27 @@ export function reviewByRule(transaction, rules, categories) {
     proposal_category_id: null,
   };
 }
+
+/**
+ * The owner's agent settings (organisations.settings.codexAllocation, via the batch's `agent`):
+ * Codex allocations below minConfidence are flagged for review instead of posted, and rule
+ * proposals are dropped when proposeRules is off. Saved-rule allocations are left as they are.
+ */
+export function applyAgentSettings(reviews, agent = {}) {
+  const minimum = Number.isFinite(Number(agent?.minConfidence)) ? Number(agent.minConfidence) : 0;
+  const propose = agent?.proposeRules !== false;
+  return reviews.map(item => {
+    if (item.method !== 'codex') return item;
+    const next = { ...item };
+    if (next.review_flag === 'none' && minimum > 0 && (next.confidence ?? 0) < minimum) {
+      next.review_flag = 'uncertain';
+      next.reason = `${next.reason ? `${next.reason} ` : ''}Below your ${minimum}% confidence threshold.`.slice(0, 400);
+    }
+    if (!propose) {
+      next.proposal_keyword = '';
+      next.proposal_category_id = null;
+      next.rule_note = '';
+    }
+    return next;
+  });
+}
