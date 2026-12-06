@@ -8,7 +8,7 @@
  * feels instant inside the flip.
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Badge } from '../ui/index';
 import { fyLabel, dateRangeLabel } from '../../utils/helpers';
 import { useApp } from '../../context/AppContext';
@@ -71,13 +71,22 @@ function NavIcon({ name }) {
   );
 }
 
-export function Sidebar({ currentView, onNavigate, badges = {}, user, orgName, onSignOut }) {
+export function Sidebar({ currentView, onNavigate, badges = {}, user, orgName, onSignOut, responsiveDashboard, onCloseMenu }) {
   const { transactions, dateFrom, dateTo, fyMode } = useApp();
   const footerPeriod = typeof fyMode === 'number' ? fyLabel(fyMode) : dateRangeLabel(dateFrom, dateTo);
 
-  const [collapsed, setCollapsed] = useState(() =>
-    localStorage.getItem('sb_collapsed') === 'true'
-  );
+  const [collapsePreference, setCollapsed] = useState(() => {
+    const saved = localStorage.getItem('sb_collapsed');
+    return saved === null ? null : saved === 'true';
+  });
+  const [tablet, setTablet] = useState(() => matchMedia('(min-width: 721px) and (max-width: 1100px)').matches);
+  useEffect(() => {
+    const query = matchMedia('(min-width: 721px) and (max-width: 1100px)');
+    const update = () => setTablet(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  const collapsed = !onCloseMenu && (collapsePreference ?? (responsiveDashboard && tablet));
 
   // isDark = the CURRENT applied theme
   // imgSrc = which icon is showing (swaps at flip midpoint)
@@ -123,11 +132,12 @@ export function Sidebar({ currentView, onNavigate, badges = {}, user, orgName, o
   }, []);
 
   function toggleCollapse() {
-    setCollapsed(v => {
-      const next = !v;
-      localStorage.setItem('sb_collapsed', next ? 'true' : 'false');
-      return next;
-    });
+    if (onCloseMenu) {
+      onCloseMenu();
+      return;
+    }
+    localStorage.setItem('sb_collapsed', String(!collapsed));
+    setCollapsed(!collapsed);
   }
 
   function toggleTheme() {
@@ -184,8 +194,8 @@ export function Sidebar({ currentView, onNavigate, badges = {}, user, orgName, o
         <button
           className="sb-toggle"
           onClick={toggleCollapse}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={onCloseMenu ? 'Close menu' : collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={onCloseMenu ? 'Close menu' : collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
           <NavIcon name={collapsed ? 'expand' : 'collapse'} />
         </button>
@@ -205,6 +215,14 @@ export function Sidebar({ currentView, onNavigate, badges = {}, user, orgName, o
                   onClick={() => onNavigate(item.key)}
                   title={collapsed ? item.label : undefined}
                   role="button"
+                  tabIndex={0}
+                  aria-label={item.label}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      onNavigate(item.key);
+                    }
+                  }}
                   aria-current={currentView === item.key ? 'page' : undefined}
                 >
                   <NavIcon name={item.icon} />

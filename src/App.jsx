@@ -51,6 +51,25 @@ export default function App() {
 
   const [savedView, setView] = useLocalStorage('ledger.activeView', 'dashboard');
   const view = Object.hasOwn(VIEW_TITLES, savedView) ? savedView : 'dashboard';
+  const dashboard = view === 'dashboard';
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = React.useRef(null);
+  const sidebar = React.useRef(null);
+
+  function closeMenu() {
+    setMenuOpen(false);
+    requestAnimationFrame(() => menuButton.current?.focus());
+  }
+
+  useEffect(() => {
+    if (menuOpen) sidebar.current?.querySelector('button')?.focus();
+  }, [menuOpen]);
+  useEffect(() => {
+    const mobile = matchMedia('(max-width: 720px)');
+    const resetMenu = event => { if (!event.matches) setMenuOpen(false); };
+    mobile.addEventListener('change', resetMenu);
+    return () => mobile.removeEventListener('change', resetMenu);
+  }, []);
   // sandboxParsedFiles persists across navigation within session (sessionStorage).
   // Cleared on page reload. Allows user to leave import screen and come back.
   const [sandboxParsedFiles, _setSandboxParsedFiles] = useState(() => {
@@ -70,6 +89,7 @@ export default function App() {
   const [isPending, startTransition] = useTransition();
 
   function navigateTo(nextView) {
+    if (menuOpen) closeMenu();
     startTransition(() => setView(nextView));
   }
 
@@ -85,6 +105,7 @@ export default function App() {
   const unallocated  = adapted.filter(t => !t.cat).length;
   const unlinked     = adapted.filter(t => !t.account_id).length;
   const suggestions  = runAutoCatRules(adapted, adaptedRules).length;
+  const reviewCount = suggestions + openCodexFlags;
   const periodLabel  = typeof fyMode === 'number' ? fyLabel(fyMode) : dateRangeLabel(dateFrom, dateTo);
 
   function renderView() {
@@ -119,23 +140,42 @@ export default function App() {
     toast('Signed out.');
   }
 
+  const navigation = <Sidebar
+    currentView={view}
+    onNavigate={navigateTo}
+    badges={{ ua: unallocated, approve: reviewCount, unlinked }}
+    user={user}
+    orgName={org?.name}
+    onSignOut={handleSignOut}
+    responsiveDashboard={dashboard}
+    onCloseMenu={menuOpen ? closeMenu : undefined}
+  />;
+
   return (
-    <div className="shell">
-      <Sidebar
-        currentView={view}
-        onNavigate={navigateTo}
-        badges={{ ua: unallocated, approve: suggestions + openCodexFlags, unlinked }}
-        user={user}
-        orgName={org?.name}
-        onSignOut={handleSignOut}
-      />
-      <div className="main">
+    <div className={dashboard ? 'shell shell-dashboard' : 'shell'} onKeyDown={event => {
+      if (menuOpen && event.key === 'Escape') closeMenu();
+    }}>
+      {dashboard ? <div id="dashboard-navigation" ref={sidebar} className={menuOpen ? 'dash-side is-open' : 'dash-side'}>
+        {navigation}
+      </div> : navigation}
+      {dashboard && menuOpen && <button tabIndex={-1} className="dash-backdrop" aria-label="Close menu" onClick={closeMenu} />}
+      <div className="main" inert={menuOpen}>
         <div className="topbar">
           <div className="tb-left">
+            {dashboard && <button className="btn btn-ghost dash-menu" type="button" ref={menuButton}
+              aria-label="Menu" aria-expanded={menuOpen} aria-controls="dashboard-navigation"
+              onClick={() => setMenuOpen(!menuOpen)}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+                <path d="M2 4h12M2 8h12M2 12h12" />
+              </svg>
+            </button>}
             <h2>{VIEW_TITLES[view] || view}</h2>
-            <span className="tb-pill">{periodLabel}</span>
+            {!dashboard && <span className="tb-pill">{periodLabel}</span>}
           </div>
           <div className="tb-right">
+            {dashboard && reviewCount > 0 && <button className="btn dash-review" onClick={() => navigateTo('approve')}>
+              {reviewCount} to review
+            </button>}
             {['trial','pl','balance','payees','tax'].includes(view) && (
               <button className="btn" onClick={() => typeof sendPrompt === 'function' && sendPrompt(`Analyse my ${VIEW_TITLES[view]} for ${periodLabel}`)}>
                 Ask Claude ↗
