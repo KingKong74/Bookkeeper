@@ -70,12 +70,13 @@
 .xl .xl-primary { background: var(--a); border-color: var(--a); color: var(--a-on, #fff); }
 .xl .xl-ghost { background: transparent; border-color: transparent; color: var(--stone2); }
 .xl { padding: 16px 28px 20px; font-size: 13px; color: var(--ink); }
-.xl .xl-intro p { margin: 0 0 12px; color: var(--stone2); font-size: 12.5px; }
+.xl .xl-intro { margin: 0 0 14px; color: var(--stone2); font-size: 12.5px; }
 .xl .xl-sec { margin-bottom: 18px; }
-.xl .xl-sec h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; border-bottom: 1px solid var(--bd2); padding-bottom: 6px; }
+.xl .xl-sec-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; border-bottom: 1px solid var(--bd2); padding-bottom: 6px; }
+.xl .xl-sec-h h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .xl .xl-group { border: 1px solid var(--bd); border-radius: var(--rr); margin-bottom: 8px; background: var(--bg-card); }
 .xl .xl-group-h { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--bd); background: var(--sand); border-radius: var(--rr) var(--rr) 0 0; }
-.xl .xl-group-h input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--bd2); border-radius: var(--rr); background: var(--bg-card); color: var(--ink); font: inherit; font-weight: 600; }
+.xl .xl-group-h input, .xl .xl-heading input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--bd2); border-radius: var(--rr); background: var(--bg-card); color: var(--ink); font: inherit; font-weight: 600; }
 .xl .xl-group ul { list-style: none; margin: 0; padding: 4px 0; }
 .xl .xl-group li { display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 22px; }
 .xl .xl-group li + li { border-top: 0.5px solid var(--bd); }
@@ -89,3 +90,41 @@
 .xl .xl-foot .xr-gap { flex: 1; }
 [data-theme="dark"] .xl .xl-group, [data-theme="dark"] .xl .xl-foot, [data-theme="dark"] .xl input, [data-theme="dark"] .xl select, [data-theme="dark"] .xl .xl-icon, [data-theme="dark"] .xl-btn { background: var(--sand2); }
 [data-theme="dark"] .xl .xl-group-h { background: var(--sand3); }
+.xl .xl-group, .xl .xl-heading, .xl .xl-account { position: relative; }
+.xl .xl-grip { flex: 0 0 20px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--stone2); font-size: 17px; user-select: none; }
+.xl .xl-grip[draggable="true"] { cursor: grab; }
+.xl .xl-grip[draggable="true"]:hover { background: var(--sand2); color: var(--ink); }
+.xl .xl-grip[draggable="true"]:active { cursor: grabbing; }
+.xl .xl-dragging { opacity: .45; }
+.xl .xl-drop-into { outline: 2px solid var(--a); outline-offset: -1px; }
+.xl .xl-drop-before::after, .xl .xl-drop-after::after { content: ''; position: absolute; z-index: 1; inset-inline: 0; height: 2px; background: var(--a); pointer-events: none; }
+.xl .xl-drop-before::after { top: -1px; }
+.xl .xl-drop-after::after { bottom: -1px; }
+
+/* Drag and drop, + menu and headings */
+.xl .xl-add { position: relative; }
+.xl .xl-add-btn { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--bd2); background: var(--bg-card); color: var(--ink); font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+.xl .xl-add-btn:hover:not(:disabled), .xl .xl-add-btn[aria-expanded="true"] { background: var(--a); border-color: var(--a); color: var(--a-on, #fff); }
+.xl .xl-add-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; display: grid; min-width: 220px; padding: 4px; background: var(--bg-card); border: 1px solid var(--bd2); border-radius: var(--rr); box-shadow: 0 8px 24px rgba(0,0,0,.14); }
+.xl .xl-add-menu button { display: grid; gap: 1px; text-align: left; padding: 7px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.xl .xl-add-menu button small { color: var(--stone2); font-size: 11.5px; }
+.xl .xl-add-menu button:hover, .xl .xl-add-menu button:focus-visible { background: var(--sand2); outline: none; }
+.xl .xl-heading { display: flex; align-items: center; gap: 6px; margin: 14px 0 8px; padding: 6px 10px; border: 1px dashed var(--bd2); border-radius: var(--rr); background: transparent; }
+.xl .xl-heading input { text-transform: uppercase; letter-spacing: .04em; font-size: 12px; background: transparent; }
+.xl .xl-kind { flex: none; padding: 1px 7px; border-radius: 99px; background: var(--sand3); color: var(--stone2); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.xl .xl-count { flex: none; color: var(--stone2); font-size: 11.5px; white-space: nowrap; }
+.xl .xl-group li[draggable="true"] { cursor: grab; }
+.xl .xl-group li[draggable="true"]:hover { background: var(--sand); }
+.xl .xl-group li[draggable="true"]:active { cursor: grabbing; }
+.xl .xl-group li .xl-grip { flex-basis: 16px; height: 22px; font-size: 14px; opacity: .55; }
+.xl .xl-group li { padding-left: 10px; }
+.xl .xl-empty { justify-content: center; margin: 4px 8px; padding: 10px !important; border: 1px dashed var(--bd2); border-radius: 6px; }
+.xl .xl-arrows { display: inline-flex; gap: 4px; opacity: 0; transition: opacity .12s; }
+.xl .xl-item:hover > .xl-arrows, .xl .xl-group-h:hover .xl-arrows, .xl li:hover .xl-arrows, .xl .xl-arrows:focus-within { opacity: 1; }
+.xl .xl-remove { font-size: 15px; }
+.xl .xl-remove:hover:not(:disabled) { color: var(--neg); border-color: var(--neg); }
+.xl .xl-drop-into .xl-empty { border-color: var(--a); color: var(--a2); }
+[data-theme="dark"] .xl .xl-add-menu, [data-theme="dark"] .xl .xl-add-btn { background: var(--sand2); }
+[data-theme="dark"] .xl .xl-group li[draggable="true"]:hover { background: var(--sand3); }
+@media (hover: none) { .xl .xl-arrows { opacity: 1; } }
+.xr .xr-sec-head { padding-left: 16px; padding-top: 14px; font-size: 11px; color: var(--stone2); text-transform: uppercase; letter-spacing: .05em; }

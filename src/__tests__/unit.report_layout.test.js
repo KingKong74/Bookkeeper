@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { plItems, bsItems, resolveLayout, layoutToSave, sectionBlocks, PL_SECTIONS, BS_SECTIONS, defaultGroupOf } from '../views/Reports/reportLayout';
+import { plItems, bsItems, resolveLayout, moveLayoutItem, insertLayoutItem, layoutToSave, sectionBlocks, PL_SECTIONS, BS_SECTIONS, defaultGroupOf } from '../views/Reports/reportLayout';
 
 const cats = [
   { id: 'sw', l: 'Salary & Wages', t: 'income', ac: 'Revenue' },
@@ -61,5 +61,78 @@ describe('saved layout', () => {
     ];
     const rows = new Map([['elec', { name: 'Electricity' }], ['gym', { name: 'Gym & Fitness' }]]);
     expect(sectionBlocks(groups, 'expense', rows).map(b => [b.group.title, b.rows.length, b.plain])).toEqual([['Utilities', 1, false], ['Gym & Fitness', 1, true]]);
+  });
+});
+
+describe('moving layout items', () => {
+  const groups = [
+    { id: 'health', section: 'expense', keys: ['gym'] },
+    { id: 'utilities', section: 'expense', keys: ['elec', 'net'] },
+    { id: 'empty', section: 'expense', keys: [] },
+    { id: 'revenue', section: 'income', keys: ['int'] },
+  ];
+
+  it('places headings before or after another heading within their section', () => {
+    const after = moveLayoutItem(groups, { groupId: 'health' }, { groupId: 'utilities', after: true });
+    expect(after.map(group => group.id)).toEqual(['utilities', 'health', 'empty', 'revenue']);
+    expect(moveLayoutItem(after, { groupId: 'health' }, { groupId: 'utilities', after: false })).toEqual(groups);
+  });
+
+  it('reorders accounts and inserts them into other headings, including empty headings', () => {
+    const reordered = moveLayoutItem(groups, { groupId: 'utilities', key: 'elec' },
+      { groupId: 'utilities', key: 'net', after: true });
+    expect(reordered[1].keys).toEqual(['net', 'elec']);
+
+    const inserted = moveLayoutItem(groups, { groupId: 'health', key: 'gym' },
+      { groupId: 'utilities', key: 'net', after: false });
+    expect(inserted.map(group => group.keys)).toEqual([[], ['elec', 'gym', 'net'], [], ['int']]);
+
+    const moved = moveLayoutItem(inserted, { groupId: 'utilities', key: 'gym' }, { groupId: 'empty' });
+    expect(moved.map(group => group.keys)).toEqual([[], ['elec', 'net'], ['gym'], ['int']]);
+    expect(groups[0].keys).toEqual(['gym']);
+  });
+
+  it('rejects cross-section moves and dropping an account on itself', () => {
+    expect(moveLayoutItem(groups, { groupId: 'health' }, { groupId: 'revenue' })).toBe(groups);
+    expect(moveLayoutItem(groups, { groupId: 'health', key: 'gym' }, { groupId: 'revenue' })).toBe(groups);
+    const gym = { groupId: 'health', key: 'gym' };
+    expect(moveLayoutItem(groups, gym, gym)).toBe(groups);
+  });
+});
+
+describe('headings and added items', () => {
+  const groups = [
+    { id: 'utilities', title: 'Utilities', section: 'expense', keys: ['elec', 'net'] },
+    { id: 'health', title: 'Health', section: 'expense', keys: ['gym'] },
+    { id: 'revenue', title: 'Revenue', section: 'income', keys: ['int'] },
+  ];
+
+  it('inserts a group or heading at the end of its section, or after a given item', () => {
+    const { groups: withGroup, id } = insertLayoutItem(groups, 'expense', 'group');
+    expect(withGroup.map(g => g.id)).toEqual(['utilities', 'health', id, 'revenue']);
+    expect(withGroup[2]).toEqual({ id, title: 'New group', section: 'expense', keys: [] });
+    const { groups: withHeading, id: headingId } = insertLayoutItem(withGroup, 'expense', 'heading', 'utilities');
+    expect(headingId).not.toBe(id);
+    expect(withHeading[1]).toMatchObject({ id: headingId, kind: 'heading', keys: [] });
+  });
+
+  it('keeps headings through save and resolve, and never puts accounts in them', () => {
+    const living = { id: 'living', title: ' Living costs ', section: 'expense', keys: [], kind: 'heading' };
+    const saved = layoutToSave([living, ...groups, { id: 'blank', title: '  ', section: 'expense', keys: [], kind: 'heading' }]);
+    expect(saved.groups[0]).toEqual({ id: 'living', title: 'Living costs', section: 'expense', keys: [], kind: 'heading' });
+    expect(saved.groups.some(g => g.id === 'blank')).toBe(false);
+    const resolved = resolveLayout({ groups: [{ ...saved.groups[0], keys: ['gym'] }] }, plItems(cats), PL_SECTIONS);
+    expect(resolved.find(g => g.id === 'living')).toMatchObject({ kind: 'heading', keys: [] });
+    expect(moveLayoutItem([living, ...groups], { groupId: 'health', key: 'gym' }, { groupId: 'living' }).find(g => g.id === 'living').keys).toEqual([]);
+  });
+
+  it('prints a heading only when a group with figures follows it', () => {
+    const layout = [
+      { id: 'h1', title: 'Living', section: 'expense', keys: [], kind: 'heading' },
+      ...groups,
+      { id: 'h2', title: 'Unused', section: 'expense', keys: [], kind: 'heading' },
+    ];
+    const rows = new Map([['elec', { key: 'elec', name: 'Electricity' }]]);
+    expect(sectionBlocks(layout, 'expense', rows).map(b => b.group.id)).toEqual(['h1', 'utilities']);
   });
 });

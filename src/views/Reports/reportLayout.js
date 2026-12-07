@@ -3,7 +3,8 @@
  * Editable report layouts: the P&L and Balance Sheet group accounts under headings with
  * subtotals, instead of relying on sub-accounts in the chart. Saved per organisation in
  * organisations.settings.reportLayouts = { pl: { groups }, bs: { groups } }, where a group is
- * { id, title, section, keys } and keys are account keys in display order.
+ * { id, title, section, keys } and keys are account keys in display order. A group with
+ * kind: 'heading' is a title-only row (no accounts, no total) printed above the groups after it.
  * Pure: no React.
  */
 
@@ -56,6 +57,10 @@ export function resolveLayout(saved, items, sections) {
   const groups = [];
   for (const g of saved?.groups || []) {
     if (!order.includes(g.section)) continue;
+    if (g.kind === 'heading') {
+      groups.push({ id: g.id || `h-${slug(g.title)}`, title: g.title || 'Untitled', section: g.section, keys: [], kind: 'heading' });
+      continue;
+    }
     const keys = [];
     for (const k of g.keys || []) {
       if (byKey.get(k)?.section !== g.section || placed.has(k)) continue;
@@ -67,7 +72,7 @@ export function resolveLayout(saved, items, sections) {
   const fresh = items.filter(item => !placed.has(item.key))
     .sort((a, b) => norm(a.group).localeCompare(norm(b.group)) || norm(a.name).localeCompare(norm(b.name)));
   for (const item of fresh) {
-    let group = groups.find(g => g.section === item.section && norm(g.title) === norm(item.group));
+    let group = groups.find(g => g.kind !== 'heading' && g.section === item.section && norm(g.title) === norm(item.group));
     if (!group) {
       let id = `g-${item.section}-${slug(item.group)}`;
       while (groups.some(g => g.id === id)) id += '-x';
@@ -80,9 +85,47 @@ export function resolveLayout(saved, items, sections) {
   return order.flatMap(section => groups.filter(g => g.section === section));
 }
 
-/** What to save: titles trimmed, empty groups dropped. */
+/** Move a heading or account before/after a visible item, or append an account to a heading. */
+export function moveLayoutItem(groups, source, target) {
+  const from = groups.find(group => group.id === source.groupId);
+  const to = groups.find(group => group.id === target.groupId);
+  if (!from || !to || from.section !== to.section) return groups;
+
+  if (source.key == null) {
+    if (from === to) return groups;
+    const next = groups.filter(group => group !== from);
+    next.splice(next.indexOf(to) + Number(target.after), 0, from);
+    return next;
+  }
+
+  if (to.kind === 'heading' || !from.keys.includes(source.key) || target.key === source.key) return groups;
+  const keys = to.keys.filter(key => key !== source.key);
+  const anchor = keys.indexOf(target.key);
+  if (target.key != null && anchor === -1) return groups;
+  keys.splice(anchor === -1 ? keys.length : anchor + Number(target.after), 0, source.key);
+  return groups.map(group => {
+    if (group === to) return { ...group, keys };
+    if (group === from) return { ...group, keys: group.keys.filter(key => key !== source.key) };
+    return group;
+  });
+}
+
+/** What to save: titles trimmed, empty groups dropped, headings kept. */
 export function layoutToSave(groups) {
-  return { groups: groups.filter(g => g.keys.length).map(g => ({ id: g.id, title: g.title.trim() || 'Untitled', section: g.section, keys: [...g.keys] })) };
+  return { groups: groups.filter(g => g.kind === 'heading' ? g.title.trim() : g.keys.length).map(g => (g.kind === 'heading'
+    ? { id: g.id, title: g.title.trim(), section: g.section, keys: [], kind: 'heading' }
+    : { id: g.id, title: g.title.trim() || 'Untitled', section: g.section, keys: [...g.keys] })) };
+}
+
+/** A new, empty group or heading with an id no other item has, placed after `afterId` or at the end of its section. */
+export function insertLayoutItem(groups, section, kind = 'group', afterId = null) {
+  let n = groups.length + 1;
+  while (groups.some(g => g.id === `new-${section}-${n}`)) n += 1;
+  const item = { id: `new-${section}-${n}`, title: kind === 'heading' ? 'New heading' : 'New group', section, keys: [] };
+  if (kind === 'heading') item.kind = 'heading';
+  const anchor = afterId ? groups.findIndex(g => g.id === afterId) : groups.map(g => g.section).lastIndexOf(section);
+  const at = anchor < 0 ? groups.length : anchor + 1;
+  return { groups: [...groups.slice(0, at), item, ...groups.slice(at)], id: item.id };
 }
 
 /**
@@ -90,8 +133,11 @@ export function layoutToSave(groups) {
  * A group holding one account of the same name prints as a plain line.
  */
 export function sectionBlocks(groups, section, rowsByKey) {
-  return groups.filter(g => g.section === section).map(g => {
+  const blocks = groups.filter(g => g.section === section).map(g => {
+    if (g.kind === 'heading') return { group: g, rows: [], heading: true };
     const rows = g.keys.map(k => rowsByKey.get(k)).filter(Boolean);
     return { group: g, rows, plain: rows.length === 1 && norm(rows[0].name) === norm(g.title) };
-  }).filter(block => block.rows.length);
+  }).filter(block => block.heading || block.rows.length);
+  // A heading prints only when a group with figures follows it before the next heading.
+  return blocks.filter((block, index) => !block.heading || (blocks[index + 1] && !blocks[index + 1].heading));
 }
