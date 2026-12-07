@@ -6,7 +6,7 @@
  * as the Transactions screen; the database trigger records the correction, and the row is
  * patched locally so the report updates at once.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useTransactions } from './useTransactions';
 import { supabase, createRule, createCategoryWithCode, updateOrgSetting, updateTransaction } from '../lib/supabase';
@@ -30,38 +30,66 @@ export function useCodexReport() {
   const [unavailable, setUnavailable] = useState(false);
   const [loadError, setLoadError] = useState(false);
 
+  const revision = useRef(0);
+  const getTransactions = useEffectEvent(() => txns);
+
   useEffect(() => {
     if (!org?.id) return;
     let active = true;
+    let loadingPage = false;
     async function load() {
+      if (loadingPage) return;
+      loadingPage = true;
+      const startedAt = revision.current;
+      const before = new Map(getTransactions().map(t => [t.id, t]));
       const since = new Date(Date.now() - 60 * 864e5).toISOString();
-      const { data, error } = await supabase.from('codex_allocations').select(COLUMNS)
-        .eq('org_id', org.id)
-        .or(`allocated_at.gte.${since},reviewed_at.is.null`)
-        .order('allocated_at', { ascending: false })
-        .limit(2000);
-      if (!active) return;
-      setLoading(false);
-      if (error) {
-        if (MISSING.has(error.code)) setUnavailable(true);
-        else setLoadError(true);
-        return;
-      }
-      setUnavailable(false);
-      setLoadError(false);
-      setRows(data || []);
-      // Codex posts on the server: bring the app's copy of those transactions up to date.
-      const posted = new Map((data || []).filter(r => r.transactions.category_id).map(r => [r.transaction_id, r.transactions.category_id]));
-      if (posted.size) {
-        setTxns(previous => {
-          let changed = false;
-          const next = previous.map(t => {
-            if (t.cat || !posted.has(t.id)) return t;
-            changed = true;
-            return { ...t, cat: posted.get(t.id), category_id: posted.get(t.id) };
+      const data = [];
+      const pageSize = 500;
+      try {
+        for (let offset = 0; active; offset += pageSize) {
+          const { data: page, error } = await supabase.from('codex_allocations').select(COLUMNS)
+            .eq('org_id', org.id)
+            .or(`allocated_at.gte.${since},reviewed_at.is.null`)
+            .order('allocated_at', { ascending: false })
+            .order('id')
+            .range(offset, offset + pageSize - 1);
+          if (!active || revision.current !== startedAt) return;
+          if (error) throw error;
+          data.push(...(page || []));
+          if (!page || page.length < pageSize) break;
+        }
+        if (!active) return;
+        setLoading(false);
+        setUnavailable(false);
+        setLoadError(false);
+        setRows(data);
+        // Codex posts on the server. Keep locally edited transactions intact.
+        const posted = new Map(data.filter(r => r.transactions.category_id)
+          .map(r => [r.transaction_id, r.transactions.category_id]));
+        if (posted.size) {
+          setTxns(previous => {
+            let changed = false;
+            const next = previous.map(t => {
+              if (t.cat || before.get(t.id) !== t || !posted.has(t.id)) return t;
+              changed = true;
+              const categoryId = posted.get(t.id);
+              return { ...t, cat: categoryId, category_id: categoryId };
+            });
+            return changed ? next : previous;
           });
-          return changed ? next : previous;
-        });
+        }
+      } catch (error) {
+        if (!active) return;
+        setLoading(false);
+        if (MISSING.has(error.code)) {
+          setUnavailable(true);
+          setLoadError(false);
+          setRows([]);
+        } else {
+          setLoadError(true);
+        }
+      } finally {
+        loadingPage = false;
       }
     }
     load();
@@ -70,6 +98,7 @@ export function useCodexReport() {
   }, [org?.id, setTxns]);
 
   const patch = (ids, change) => {
+    revision.current += 1;
     const set = new Set(ids);
     setRows(previous => previous.map(row => (set.has(row.id) ? change(row) : row)));
   };
@@ -247,26 +276,10 @@ export function useCodexReport() {
     patch([rowId], row => ({ ...row, remember }));
   };
 
+  const openFlags = rows.filter(row => row.method === 'flagged' && !row.reviewed_at && !row.corrected_to).length;
+
   return {
-    rows, loading, unavailable, loadError, markReviewed, markAllReviewed, reallocate, reallocateToNew,
+    rows, openFlags, loading, unavailable, loadError, markReviewed, markAllReviewed, reallocate, reallocateToNew,
     dismissProposal, acceptProposal, editProposal, dismissAccountProposal, acceptAccountProposal, editAccountProposal, moveProposalTo, setRemembered,
   };
-}
-
-/** Open flagged allocations, for the sidebar badge. 0 when the table isn't there. */
-export function useOpenCodexFlags(orgId) {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    if (!orgId) return;
-    let active = true;
-    async function load() {
-      const { count: open, error } = await supabase.from('codex_allocations').select('id', { count: 'exact', head: true })
-        .eq('org_id', orgId).eq('method', 'flagged').is('reviewed_at', null).is('corrected_to', null);
-      if (active) setCount(error ? 0 : open || 0);
-    }
-    load();
-    const timer = setInterval(load, 60_000);
-    return () => { active = false; clearInterval(timer); };
-  }, [orgId]);
-  return count;
 }

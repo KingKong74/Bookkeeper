@@ -9,6 +9,7 @@ import React, { useState, useEffect, useTransition, Suspense } from 'react';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
+import { QuickAdd } from './components/layout/QuickAdd';
 import { Toast } from './components/ui/index';
 import { AuthScreen } from './views/Auth';
 import { Dashboard }       from './views/Dashboard';
@@ -22,10 +23,10 @@ import { TrialBalance, ProfitAndLoss, BalanceSheet, PayeeReport } from './views/
 import { TaxTracker } from './views/Tax/TaxTracker';
 import { AuditTrailReport } from './views/Reports/AuditTrailReport';
 import { Settings } from './views/Settings/index';
-import { filterByDateRange, runAutoCatRules, dateRangeLabel, fyLabel } from './utils/helpers';
+import { runAutoCatRules, dateRangeLabel, fyLabel } from './utils/helpers';
 import { signOut } from './lib/supabase';
 import { applyTheme } from './utils/theme';
-import { useOpenCodexFlags } from './hooks/useCodexReport';
+import { useCodexReport } from './hooks/useCodexReport';
 
 const VIEW_TITLES = {
   dashboard:'Dashboard', transactions:'Transactions', approve:'Auto-categorise',
@@ -36,18 +37,20 @@ const VIEW_TITLES = {
 };
 
 export default function App() {
-  const {
-    session, authLoading, dataLoading, error,
-    transactions, rules,
-    dateFrom, dateTo, fyMode,
-    toastMsg, toast,
-    user, org,
-  } = useApp();
+  const { session, authLoading, dataLoading, error, org } = useApp();
 
-  const openCodexFlags = useOpenCodexFlags(session ? org?.id : null);
-
-  // Apply saved theme immediately on mount
   useEffect(() => { applyTheme(); }, []);
+
+  if (authLoading) return <Splash text="Loading…" />;
+  if (!session)    return <AuthScreen />;
+  if (dataLoading) return <Splash text="Loading your data…" />;
+  if (error)       return <ErrorScreen message={error} />;
+  return <LedgerShell key={org?.id} />;
+}
+
+function LedgerShell() {
+  const { txns, rules, dateFrom, dateTo, fyMode, toastMsg, toast, user, org } = useApp();
+  const report = useCodexReport();
 
   const [savedView, setView] = useLocalStorage('ledger.activeView', 'dashboard');
   const view = Object.hasOwn(VIEW_TITLES, savedView) ? savedView : 'dashboard';
@@ -86,33 +89,27 @@ export default function App() {
     } catch {}
   }
   const [defaultAccountTab, setDefaultAccountTab] = useState(null);
+  const [transactionDrill, setTransactionDrill] = useState(null);
   const [isPending, startTransition] = useTransition();
 
-  function navigateTo(nextView) {
+  function navigateTo(nextView, drill) {
     if (menuOpen) closeMenu();
-    startTransition(() => setView(nextView));
+    startTransition(() => {
+      if (nextView === 'transactions' && drill?.accountId) setTransactionDrill(drill);
+      setView(nextView);
+    });
   }
 
-  if (authLoading) return <Splash text="Loading…" />;
-  if (!session)    return <AuthScreen />;
-  if (dataLoading) return <Splash text="Loading your data…" />;
-  if (error)       return <ErrorScreen message={error} />;
-
-  const adapted      = (transactions || []).map(t => ({ ...t, cat: t.category_id, desc: t.description }));
-  const adaptedRules = (rules || []).map(r => ({ ...r, catId: r.category_id }));
-  const ft           = filterByDateRange(adapted, dateFrom, dateTo);
-  // Sidebar badges count ALL transactions (not date-filtered) — show true pending work
-  const unallocated  = adapted.filter(t => !t.cat).length;
-  const unlinked     = adapted.filter(t => !t.account_id).length;
-  const suggestions  = runAutoCatRules(adapted, adaptedRules).length;
-  const reviewCount = suggestions + openCodexFlags;
+  const unallocated = txns.filter(t => !t.cat).length;
+  const unlinked = txns.filter(t => !t.account_id).length;
+  const pendingReview = report.unavailable ? runAutoCatRules(txns, rules).length : report.openFlags;
   const periodLabel  = typeof fyMode === 'number' ? fyLabel(fyMode) : dateRangeLabel(dateFrom, dateTo);
 
   function renderView() {
     switch (view) {
       case 'dashboard':    return <Dashboard       onNavigate={navigateTo} />;
-      case 'transactions': return <Transactions defaultAccountTab={defaultAccountTab} onClearDefaultTab={() => setDefaultAccountTab(null)} onNavigate={navigateTo} />;
-      case 'approve':      return <AutoCategorise  onNavigate={navigateTo} />;
+      case 'transactions': return <Transactions defaultAccountTab={defaultAccountTab} onClearDefaultTab={() => setDefaultAccountTab(null)} drill={transactionDrill} onClearDrill={() => setTransactionDrill(null)} onNavigate={navigateTo} />;
+      case 'approve':      return <AutoCategorise onNavigate={navigateTo} report={report} />;
       case 'import':       return <ImportStatement onNavigate={navigateTo} initialParsedFiles={sandboxParsedFiles} onClearInitial={() => setSandboxParsedFiles(null)} />;
       case 'accounts':     return <BankAccounts
         onNavigate={(v, acctId) => { setDefaultAccountTab(acctId || null); startTransition(() => setView(v)); }}
@@ -143,7 +140,7 @@ export default function App() {
   const navigation = <Sidebar
     currentView={view}
     onNavigate={navigateTo}
-    badges={{ ua: unallocated, approve: reviewCount, unlinked }}
+    badges={{ ua: unallocated, approve: pendingReview, unlinked }}
     user={user}
     orgName={org?.name}
     onSignOut={handleSignOut}
@@ -173,14 +170,15 @@ export default function App() {
             {!dashboard && <span className="tb-pill">{periodLabel}</span>}
           </div>
           <div className="tb-right">
-            {dashboard && reviewCount > 0 && <button className="btn dash-review" onClick={() => navigateTo('approve')}>
-              {reviewCount} to review
+            {dashboard && pendingReview > 0 && <button className="btn dash-review" onClick={() => navigateTo('approve')}>
+              {pendingReview} to review
             </button>}
             {['trial','pl','balance','payees','tax'].includes(view) && (
               <button className="btn" onClick={() => typeof sendPrompt === 'function' && sendPrompt(`Analyse my ${VIEW_TITLES[view]} for ${periodLabel}`)}>
                 Ask Claude ↗
               </button>
             )}
+            <QuickAdd />
             <ProfileCircle user={user} />
           </div>
         </div>

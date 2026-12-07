@@ -24,7 +24,7 @@ import { SUPPRESS_KEY_PAYEE, SUPPRESS_KEY_CAT, recordSuppression, isSuppressed }
 
 const CAT_TYPE_ORDER = ['income', 'expense', 'asset', 'liability', 'equity'];
 
-export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNavigate }) {
+export function Transactions({ defaultAccountTab = null, onClearDefaultTab, drill, onClearDrill, onNavigate }) {
   const { txns, setTxns, cats, setCats, catMap, rules, payees, setPayees,
           accounts, setJournals, toast, org, user, PALETTE, merchantHints, orgSettings } = useApp();
 
@@ -128,6 +128,18 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
     if (defaultAccountTab !== null) { setAccountTab(defaultAccountTab); onClearDefaultTab?.(); }
   }, [defaultAccountTab]); // eslint-disable-line
 
+  useEffect(() => {
+    if (!drill) return;
+    setAccountTab(drill.accountId);
+    setAllocTab(drill.allocation);
+    setLocalDateFrom('2000-01-01');
+    setLocalDateTo(drill.to);
+    setTypeFilter('');
+    setPayeeFilter('');
+    setSearch('');
+    onClearDrill?.();
+  }, [drill]); // eslint-disable-line
+
   const catsByType = useMemo(() => {
     const g = {}; CAT_TYPE_ORDER.forEach(t => { g[t] = []; });
     (cats || []).forEach(c => { if (g[c.t]) g[c.t].push(c); });
@@ -169,18 +181,21 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
     return { total, matched, unmatched: total - matched, pct: total > 0 ? Math.round(matched / total * 100) : 0, totalIn, totalOut };
   }, [baseFt]);
 
-  const ft = useMemo(() => {
+  const matchingTxns = useMemo(() => {
     let ft = baseFt;
-    // Reconcile: needs categorisation
-    if (allocTab === 'uncategorised') ft = ft.filter(t => !t.cat);
-    // Bank Statements: all imported bank transactions (reconciled + unreconciled)
-    if (allocTab === 'categorised')   ft = ft.filter(t => !!t.cat);
-    // Account Transactions ('all'): no extra filter — shows everything
     if (search) { const q = search.toLowerCase(); ft = ft.filter(t => (t.desc || '').toLowerCase().includes(q) || (t.payee || '').toLowerCase().includes(q) || (t.date || '').includes(q) || Math.abs(t.amt ?? 0).toFixed(2).includes(q)); }
     if (typeFilter === 'in')  ft = ft.filter(t => t.amt > 0);
     if (typeFilter === 'out') ft = ft.filter(t => t.amt < 0);
     if (payeeFilter === '__none') ft = ft.filter(t => !t.payee);
     else if (payeeFilter) ft = ft.filter(t => t.payee === payeeFilter);
+    return ft;
+  }, [baseFt, search, typeFilter, payeeFilter]);
+
+  const categorisedCount = matchingTxns.filter(t => !!t.cat).length;
+  const ft = useMemo(() => {
+    let ft = matchingTxns;
+    if (allocTab === 'uncategorised') ft = ft.filter(t => !t.cat);
+    if (allocTab === 'categorised') ft = ft.filter(t => !!t.cat);
     return [...ft].sort((a, b) => {
       let av, bv;
       if      (sortCol === 'date')  { av = a.date || '';  bv = b.date || ''; }
@@ -206,7 +221,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
       }
       return 0;
     });
-  }, [baseFt, allocTab, search, typeFilter, payeeFilter, sortCol, sortDir, catMap]);
+  }, [matchingTxns, allocTab, sortCol, sortDir, catMap]);
 
   const rowsPerPage = [25, 50, 100].includes(pageSize) ? pageSize : 50;
   const pageKey = JSON.stringify([accountTab, allocTab, search, typeFilter, payeeFilter, localDateFrom, localDateTo, sortCol, sortDir, rowsPerPage]);
@@ -272,7 +287,6 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
     return map;
   }, [ft, accounts, accountTab, showBalance]);
 
-  const ua            = baseFt.filter(t => !t.cat).length;
   const unlinkedCount = useMemo(() => (txns || []).filter(t => !t.account_id).length, [txns]);
 
   // Leaf-account suggestion for a txn (parents with active children aren't assignable)
@@ -540,7 +554,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, onNa
           accounts={accounts} txns={txns}
           accountTab={accountTab} switchAccount={switchAccount} unlinkedCount={unlinkedCount}
           recon={recon}
-          allocTab={allocTab} setAllocTab={setAllocTab} ua={ua}
+          allocTab={allocTab} setAllocTab={setAllocTab} matchingCount={matchingTxns.length} categorisedCount={categorisedCount}
           search={search} setSearch={setSearch} typeFilter={typeFilter} setTypeFilter={setTypeFilter}
           payeeFilter={payeeFilter} setPayeeFilter={setPayeeFilter} payees={payees}
           selected={selected} clearSel={clearSel} ft={ft}

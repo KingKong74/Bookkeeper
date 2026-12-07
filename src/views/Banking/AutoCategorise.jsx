@@ -12,13 +12,11 @@ import { CodexAllocation } from './CodexAllocation';
 import { CodexReport } from './CodexReport';
 import { CodexSettings } from './CodexSettings';
 import { CodexRuntime } from './CodexRuntime';
-import { useCodexReport } from '../../hooks/useCodexReport';
 
-export function AutoCategorise({ onNavigate }) {
+export function AutoCategorise({ onNavigate, report }) {
   const { txns, setTxns, cats, catMap, rules, payees, setPayees,
     org, merchantHints, orgSettings, PALETTE } = useApp();
   const codex = useCodexReviews();
-  const report = useCodexReport();
   const [tab, setTab] = useLocalStorage('ledger.autocat.tab', 'report');
   const [dismissed, setDismissed] = useLocalStorage(`ledger.suggestions.dismissed.${org?.id}`, []);
   const matches = useMemo(() => {
@@ -104,9 +102,8 @@ export function AutoCategorise({ onNavigate }) {
       codex={codex} matches={matches} approvePayees={approvePayees}
       dismissMatch={review => setDismissed(previous => [...new Set([...previous, review.transaction_id])])} />
   );
-  const openFlags = report.rows.filter(row => row.method === 'flagged' && !row.reviewed_at && !row.corrected_to).length;
   const tabs = [
-    { id: 'report', label: 'Report', badge: openFlags },
+    { id: 'report', label: 'Report', badge: report.openFlags },
     { id: 'runtime', label: 'Runtime' },
     { id: 'agent', label: 'Agent settings' },
   ];

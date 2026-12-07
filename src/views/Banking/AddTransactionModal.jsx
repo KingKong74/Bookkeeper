@@ -11,8 +11,8 @@ import { createTransaction } from '../../lib/supabase';
 import { upsertPayee } from '../../services/categoryService';
 import { logAudit } from '../../lib/audit';
 
-export function AddTransactionModal({ onClose }) {
-  const { cats, payees, setPayees, setTxns, org, user, toast, PALETTE } = useApp();
+export function AddTransactionModal({ onClose, initialType = 'expense', title = 'Add transaction' }) {
+  const { cats, payees, setPayees, setTxns, org, user, toast, PALETTE, accounts = [] } = useApp();
 
   const [form, setForm] = useState({
     date:   new Date().toISOString().slice(0, 10),
@@ -21,7 +21,8 @@ export function AddTransactionModal({ onClose }) {
     cat:    '',
     payee:  '',
     note:   '',
-    type:   'expense', // 'income' | 'expense' — controls sign
+    type:   initialType, // 'income' | 'expense' — controls sign
+    account: accounts.length === 1 ? accounts[0].id : '',
   });
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState({});
@@ -66,6 +67,7 @@ export function AddTransactionModal({ onClose }) {
         note:        form.note.trim() || null,
         category_id: form.cat || null,
         payee_id:    payeeId,
+        account_id:  form.account || null,
         imported:    false,   // ← flags as manual entry
       });
 
@@ -105,7 +107,7 @@ export function AddTransactionModal({ onClose }) {
       <div className="modal" style={{ width: 440 }} onMouseDown={e => e.stopPropagation()}>
         <div className="modal-head">
           <div>
-            <h3>Add transaction</h3>
+            <h3>{title}</h3>
             <p style={{ fontSize: 11, color: 'var(--stone)', marginTop: 2 }}>
               Manual entries are flagged with an <span style={{ background:'var(--al)', color:'var(--a2)', padding:'0 4px', borderRadius:3, fontWeight:600, fontSize:10 }}>M</span> badge
             </p>
@@ -184,6 +186,14 @@ export function AddTransactionModal({ onClose }) {
               </datalist>
             </div>
           </div>
+
+          {accounts.length > 0 && <div className="field">
+            <label>Bank account</label>
+            <select value={form.account} onChange={e => f('account', e.target.value)}>
+              <option value="">No bank account</option>
+              {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </div>}
 
           <div className="field">
             <label>Personal note <span style={{ color:'var(--stone)', fontWeight:400 }}>(optional)</span></label>

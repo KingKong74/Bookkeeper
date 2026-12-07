@@ -571,36 +571,23 @@ describe('running balance — same-day ordering (bank statement convention)', ()
 });
 
 // ── App.jsx sidebar badge counts ─────────────────────────────────────────────
-describe('App.jsx sidebar badge — counts all transactions not FY-filtered', () => {
-  it('unallocated badge uses adapted (all txns) not ft (date-filtered)', () => {
+describe('Sidebar badge counts', () => {
+  it('counts uncategorised and unlinked transactions across the full ledger', () => {
     const fs = require('fs'), path = require('path');
     const src = fs.readFileSync(path.join(process.cwd(), 'src/App.jsx'), 'utf-8');
 
-    // Find where unallocated is computed
-    const unallocLine = src.split('\n').find(l => l.includes('const unallocated'));
-    expect(unallocLine).toBeTruthy();
-    // Must use adapted (all txns), not ft (date-filtered)
-    expect(unallocLine).toContain('adapted');
-    expect(unallocLine).not.toContain('ft.filter');
+    expect(src).toContain('txns.filter(t => !t.cat).length');
+    expect(src).toContain('txns.filter(t => !t.account_id).length');
+    expect(src).toContain('badges={{ ua: unallocated, approve: pendingReview, unlinked }}');
   });
 
-  it('unlinked badge uses adapted not ft', () => {
+  it('shares the open flag count between the sidebar and the Report tab', () => {
     const fs = require('fs'), path = require('path');
-    const src = fs.readFileSync(path.join(process.cwd(), 'src/App.jsx'), 'utf-8');
+    const app = fs.readFileSync(path.join(process.cwd(), 'src/App.jsx'), 'utf-8');
+    const autoCat = fs.readFileSync(path.join(process.cwd(), 'src/views/Banking/AutoCategorise.jsx'), 'utf-8');
 
-    const unlinkedLine = src.split('\n').find(l => l.includes('const unlinked'));
-    expect(unlinkedLine).toBeTruthy();
-    expect(unlinkedLine).toContain('adapted');
-    expect(unlinkedLine).not.toContain('ft.filter');
-  });
-
-  it('ft (date-filtered) is still computed for period-specific UI but not used for badges', () => {
-    const fs = require('fs'), path = require('path');
-    const src = fs.readFileSync(path.join(process.cwd(), 'src/App.jsx'), 'utf-8');
-    // ft still exists for other uses (period label, etc.)
-    expect(src).toContain('filterByDateRange(adapted, dateFrom, dateTo)');
-    // but badges use adapted
-    expect(src).toContain('adapted.filter(t => !t.cat).length');
-    expect(src).toContain('adapted.filter(t => !t.account_id).length');
+    expect(app).toContain(': report.openFlags');
+    expect(app).toContain('report={report}');
+    expect(autoCat).toContain('badge: report.openFlags');
   });
 });

@@ -21,9 +21,19 @@ export function getMonths(today, months) {
   const start = new Date(end);
   start.setUTCDate(1);
   start.setUTCMonth(start.getUTCMonth() - months + 1);
-  const priorStart = new Date(start);
-  priorStart.setUTCMonth(priorStart.getUTCMonth() - months);
-  return { from: iso(start), to: today, priorFrom: iso(priorStart) };
+  return { from: iso(start), to: today };
+}
+
+export function previousMonth(asAt) {
+  return { from: getMonths(asAt, 2).from, to: shiftDays(getMonths(asAt, 1).from, -1) };
+}
+
+export function nextMonth(day, dayOfMonth = date(day).getUTCDate()) {
+  const first = date(day.slice(0, 7) + '-01');
+  first.setUTCMonth(first.getUTCMonth() + 2);
+  const monthEnd = date(shiftDays(iso(first), -1));
+  monthEnd.setUTCDate(Math.min(dayOfMonth, monthEnd.getUTCDate()));
+  return iso(monthEnd);
 }
 
 export function shiftDays(value, days) {
@@ -53,15 +63,22 @@ export const liquid = account => ['checking', 'savings', 'credit_card'].includes
 
 export function accountBalances(accounts, transactions, asAt) {
   const totals = new Map();
+  const books = new Map();
+  const unallocated = new Map();
   for (const row of transactions) {
     if (row.date > asAt) continue;
     totals.set(row.account_id, (totals.get(row.account_id) || 0) + row.amt);
+    if (row.cat) books.set(row.account_id, (books.get(row.account_id) || 0) + row.amt);
+    else unallocated.set(row.account_id, (unallocated.get(row.account_id) || 0) + 1);
   }
   return accounts.filter(account => !account.opening_date || account.opening_date <= asAt).map(account => {
     const opening = Number(account.opening_balance) || 0;
+    const startingBalance = liability(account) ? -Math.abs(opening) : opening;
     return {
       account,
-      balance: (liability(account) ? -Math.abs(opening) : opening) + (totals.get(account.id) || 0),
+      balance: startingBalance + (totals.get(account.id) || 0),
+      bookBalance: startingBalance + (books.get(account.id) || 0),
+      unallocated: unallocated.get(account.id) || 0,
     };
   });
 }
@@ -97,11 +114,19 @@ export function activitySummary(rows, recurring) {
   return { ...result, variable: result.expenses - result.fixed, net: result.income - result.expenses };
 }
 
-export function buildInsights(rows, weekly, recurring) {
+export function buildInsights(rows, weekly, recurring, from, to) {
   const periods = new Map();
+  const bucket = day => {
+    const weekday = date(day).getUTCDay();
+    return weekly ? shiftDays(day, -(weekday + 6) % 7) : day.slice(0, 7) + '-01';
+  };
+  if (from && rows.length) {
+    for (let start = bucket(from); start <= to; start = weekly ? shiftDays(start, 7) : nextMonth(start)) {
+      periods.set(start, []);
+    }
+  }
   for (const row of rows) {
-    const weekday = date(row.date).getUTCDay();
-    const start = weekly ? shiftDays(row.date, -(weekday + 6) % 7) : row.date.slice(0, 7) + '-01';
+    const start = bucket(row.date);
     if (!periods.has(start)) periods.set(start, []);
     periods.get(start).push(row);
   }

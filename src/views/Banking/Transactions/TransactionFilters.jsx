@@ -25,7 +25,7 @@ function Money({ n }) {
 export function TransactionFilters({
   accounts, txns, accountTab, switchAccount, unlinkedCount,
   recon,
-  allocTab, setAllocTab, ua,
+  allocTab, setAllocTab, matchingCount, categorisedCount,
   search, setSearch, typeFilter, setTypeFilter, payeeFilter, setPayeeFilter, payees,
   selected, clearSel, ft,
   bulkCatDD, setBulkCatDD, bulkBtnRef,
@@ -123,9 +123,9 @@ export function TransactionFilters({
   const pctLabel = (pct > 0 && pct < 1 ? pct.toFixed(1) : Math.round(pct)) + '%';
 
   const tabs = [
-    ['uncategorised', 'To review',   ua],
-    ['categorised',   'Categorised', recon.matched],
-    ['all',           'All',         recon.total],
+    ['uncategorised', 'To review',   matchingCount - categorisedCount],
+    ['categorised',   'Categorised', categorisedCount],
+    ['all',           'All',         matchingCount],
   ];
 
   return (
