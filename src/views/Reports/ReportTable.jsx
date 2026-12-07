@@ -151,9 +151,7 @@ export function Total({ label, values, indent = 1, grand = false }) {
  * handler for that row's figures.
  */
 export function Blocks({ blocks, open, indent = 1 }) {
-  return blocks.map(({ group, rows, plain, heading }) => (heading
-    ? <Section key={group.id} title={group.title} level="head" />
-    : plain
+  return blocks.map(({ group, rows, plain }) => (plain
     ? <Line key={group.id} label={rows[0].label} values={rows[0].values} open={open(rows[0])} indent={indent} />
     : (
       <div key={group.id} role="rowgroup">
