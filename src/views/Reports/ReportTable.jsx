@@ -106,10 +106,13 @@ export function Amount({ value, onOpen, title }) {
 
 /** The statement: a header row of column labels, then rows. */
 /** `fit`: squeeze comparison columns into the standard page (P&L, Balance Sheet); off for a wide page. */
-export function Statement({ columns, labelHeader = '', fit = true, children }) {
+/** `subColumn`: with one period, accounts inside a group put their figures in an inner column, leaving
+ *  the right-hand column for totals. */
+export function Statement({ columns, labelHeader = '', fit = true, subColumn = false, children }) {
   const size = fit && columns.length > 2 ? ` xr-n${Math.min(columns.length, 4)}` : '';
+  const sub = subColumn && columns.length === 1 ? ' xr-sub' : '';
   return (
-    <div className={`xr${size}`} role="table" style={{ '--xr-cols': columns.length }}>
+    <div className={`xr${size}${sub}`} role="table" style={{ '--xr-cols': columns.length }}>
       <div className="xr-row xr-head" role="row">
         <span role="columnheader">{labelHeader}</span>
         {columns.map((column, index) => <span key={index} role="columnheader" title={column.title}>{column.label}</span>)}
@@ -124,9 +127,9 @@ export function Section({ title, level = 1 }) {
 }
 
 /** An account row: its name, then one figure per column. */
-export function Line({ label, values, open, indent = 1 }) {
+export function Line({ label, values, open, indent = 1, sub = false }) {
   return (
-    <div className={`xr-row xr-line xr-in-${indent}`} role="row">
+    <div className={`xr-row xr-line xr-in-${indent}${sub ? ' xr-subline' : ''}`} role="row">
       <span role="rowheader">{label}</span>
       {values.map((value, index) => (
         <span key={index} role="cell"><Amount value={value} onOpen={open ? () => open(index) : null} /></span>
@@ -156,7 +159,7 @@ export function Blocks({ blocks, open, indent = 1 }) {
     : (
       <div key={group.id} role="rowgroup">
         <Section title={group.title} level={2} />
-        {rows.map(row => <Line key={row.key} label={row.label} values={row.values} open={open(row)} indent={indent + 1} />)}
+        {rows.map(row => <Line key={row.key} label={row.label} values={row.values} open={open(row)} indent={indent + 1} sub />)}
         <Total label={`Total ${group.title}`} values={rows[0].values.map((_, i) => rows.reduce((sum, row) => sum + row.values[i], 0))} indent={indent} />
       </div>
     )));

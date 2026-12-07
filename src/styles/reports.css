@@ -123,3 +123,11 @@
 .xl .xl-group.xl-drop-into .xl-empty { border-color: var(--a); color: var(--a2); }
 [data-theme="dark"] .xl .xl-account:hover { background: var(--sand3); }
 [data-theme="dark"] .xl .xl-account select { background: var(--sand2); }
+
+/* Group members in an inner column; the right-hand column holds only totals (single period). */
+.xr.xr-sub { --xr-sub-col: 112px; }
+.xr.xr-sub .xr-row { grid-template-columns: minmax(0, 1fr) var(--xr-sub-col) var(--xr-col); }
+.xr.xr-sub .xr-row > span:not(:first-child) { grid-column: 3; }
+.xr.xr-sub .xr-subline > span:not(:first-child) { grid-column: 2; }
+.xr .xr-subline { border-bottom-color: transparent; }
+@media (max-width: 760px) { .xr.xr-sub { --xr-sub-col: 88px; } }

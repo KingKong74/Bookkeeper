@@ -95,7 +95,7 @@ export function ProfitAndLoss() {
             onReset={async () => { await layout.save(null); setEditing(false); }}
             onCancel={() => setEditing(false)} />
         ) : (
-          <Statement columns={columns}>
+          <Statement columns={columns} subColumn>
             {!incomeBlocks.length && !expenseBlocks.length && !taxBlocks.length && <div className="xr-note">No income or expenses in this period.</div>}
             {incomeBlocks.length > 0 && (
               <>

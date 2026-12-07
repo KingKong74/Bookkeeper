@@ -119,7 +119,7 @@ export function BalanceSheet() {
             onReset={async () => { await layout.save(null); setEditing(false); }}
             onCancel={() => setEditing(false)} />
         ) : (
-          <Statement columns={columns}>
+          <Statement columns={columns} subColumn>
             <Section title="Assets" />
             <Blocks blocks={blocks('asset')} open={open} />
             <Total label="Total Assets" values={sheet.totals.asset} indent={0} />
