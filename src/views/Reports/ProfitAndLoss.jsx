@@ -16,7 +16,7 @@ import { ReportControls, Statement, Section, Total, Blocks } from './ReportTable
 import { LayoutEditor } from './LayoutEditor';
 import { useReportLayout } from '../../hooks/useReportLayout';
 import { buildPeriods, rangeText } from './reportPeriods';
-import { PL_SECTIONS, plItems, resolveLayout, sectionBlocks } from './reportLayout';
+import { PL_SECTIONS, isIncomeTax, plItems, resolveLayout, sectionBlocks } from './reportLayout';
 import { includeUnpostedAllocations } from './reportHelpers';
 
 /** { catId: amount } for one period: income as credits less debits, expenses the other way. */
@@ -52,15 +52,17 @@ export function ProfitAndLoss() {
   const { rowsByKey, totals } = useMemo(() => {
     const amounts = periods.map(p => periodAmounts({ hasJournals, journals: reportJournals, txns, catMap, accountMap, from: p.from, to: p.to }));
     const map = new Map();
-    const sum = { income: periods.map(() => 0), expense: periods.map(() => 0) };
+    const sum = { income: periods.map(() => 0), expense: periods.map(() => 0), tax: periods.map(() => 0) };
     for (const id of new Set(amounts.flatMap(a => Object.keys(a)))) {
       const cat = catMap[id];
       const values = amounts.map(a => a[id] || 0);
       if (!cat || values.every(v => Math.abs(v) < 0.005)) continue;
       map.set(id, { key: id, cat, name: cat.l, label: codes && cat.code ? `${cat.code}  ${cat.l}` : cat.l, values });
-      values.forEach((v, i) => { sum[cat.t][i] += v; });
+      const section = isIncomeTax(cat) ? 'tax' : cat.t;
+      values.forEach((v, i) => { sum[section][i] += v; });
     }
-    return { rowsByKey: map, totals: { ...sum, net: periods.map((_, i) => sum.income[i] - sum.expense[i]) } };
+    const beforeTax = periods.map((_, i) => sum.income[i] - sum.expense[i]);
+    return { rowsByKey: map, totals: { ...sum, beforeTax, net: beforeTax.map((v, i) => v - sum.tax[i]) } };
   }, [periods, hasJournals, reportJournals, txns, catMap, accountMap, codes]);
 
   const income = totals.income[0];
@@ -70,6 +72,7 @@ export function ProfitAndLoss() {
   const columns = periods.map(p => ({ label: p.label, title: rangeText(p.from, p.to) }));
   const incomeBlocks = sectionBlocks(groups, 'income', rowsByKey);
   const expenseBlocks = sectionBlocks(groups, 'expense', rowsByKey);
+  const taxBlocks = sectionBlocks(groups, 'tax', rowsByKey);
   const names = useMemo(() => new Map(items.filter(item => item.active || rowsByKey.has(item.key)).map(item => [item.key, item.name])), [items, rowsByKey]);
 
   return (
@@ -79,7 +82,7 @@ export function ProfitAndLoss() {
       <div className="metrics">
         <MetricCard label="Total income" value={fmtReport(income)} valueClass={income >= 0 ? 'vp' : 'vn'} />
         <MetricCard label="Total expenses" value={fmtReport(expenses)} valueClass={expenses >= 0 ? 'vn' : 'vp'} />
-        <MetricCard label="Net profit / (loss)" value={fmtReport(net)} valueClass={net >= 0 ? 'vp' : 'vn'} />
+        <MetricCard label={taxBlocks.length ? 'Net profit after tax' : 'Net profit / (loss)'} value={fmtReport(net)} valueClass={net >= 0 ? 'vp' : 'vn'} />
         <MetricCard label="Expense ratio" value={`${income > 0 ? Math.round((Math.abs(expenses) / income) * 100) : 0}%`} valueClass="va" />
       </div>
       <div className="xr-tools">
@@ -93,7 +96,7 @@ export function ProfitAndLoss() {
             onCancel={() => setEditing(false)} />
         ) : (
           <Statement columns={columns}>
-            {!incomeBlocks.length && !expenseBlocks.length && <div className="xr-note">No income or expenses in this period.</div>}
+            {!incomeBlocks.length && !expenseBlocks.length && !taxBlocks.length && <div className="xr-note">No income or expenses in this period.</div>}
             {incomeBlocks.length > 0 && (
               <>
                 <Section title="Income" />
@@ -108,7 +111,15 @@ export function ProfitAndLoss() {
                 <Total label="Total Expenses" values={totals.expense} indent={0} />
               </>
             )}
-            {(incomeBlocks.length > 0 || expenseBlocks.length > 0) && <Total label="Net Profit" values={totals.net} indent={0} grand />}
+            {taxBlocks.length > 0 ? (
+              <>
+                <Total label="Net Profit before Tax" values={totals.beforeTax} indent={0} grand />
+                <Section title="Income Tax" />
+                <Blocks blocks={taxBlocks} open={open} />
+                <Total label="Total Income Tax" values={totals.tax} indent={0} />
+                <Total label="Net Profit after Tax" values={totals.net} indent={0} grand />
+              </>
+            ) : (incomeBlocks.length > 0 || expenseBlocks.length > 0) && <Total label="Net Profit" values={totals.net} indent={0} grand />}
           </Statement>
         )}
       </A4Paper>

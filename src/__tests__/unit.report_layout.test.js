@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { plItems, bsItems, resolveLayout, assignAccount, addLayoutGroup, removeLayoutGroup, layoutToSave, sectionBlocks, sectionEntries, PL_SECTIONS, BS_SECTIONS, defaultGroupOf } from '../views/Reports/reportLayout';
+import { plItems, bsItems, resolveLayout, assignAccount, addLayoutGroup, removeLayoutGroup, layoutToSave, sectionBlocks, sectionEntries, PL_SECTIONS, BS_SECTIONS, defaultGroupOf, isIncomeTax } from '../views/Reports/reportLayout';
 
 const cats = [
   { id: 'sw', l: 'Salary & Wages', t: 'income', ac: 'Revenue' },
@@ -92,5 +92,19 @@ describe('editing groups', () => {
     expect(groups.some(g => g.id === id)).toBe(false);
     expect(view(groups, 'expense')).toEqual(['Electricity', 'Gym & Fitness', 'Internet']);
     expect(removeLayoutGroup(groups, 'loose-expense')).toBe(groups);
+  });
+});
+
+describe('income tax on the P&L', () => {
+  it('puts income tax accounts in their own section after expenses', () => {
+    const withTax = [...cats, { id: 'tax', l: 'Income Tax', t: 'expense', ac: 'Tax' }, { id: 'agent', l: 'Tax Agent Fees', t: 'expense', ac: 'Tax' }];
+    expect(isIncomeTax(withTax.at(-2))).toBe(true);
+    expect(isIncomeTax(withTax.at(-1))).toBe(false);
+    expect(PL_SECTIONS.map(([id]) => id)).toEqual(['income', 'expense', 'tax']);
+    const saved = { groups: [{ id: 'loose-expense', kind: 'loose', section: 'expense', keys: ['tax', 'gym'] }] };
+    const groups = resolveLayout(saved, plItems(withTax), PL_SECTIONS);
+    const names = new Map(plItems(withTax).map(item => [item.key, item.name]));
+    expect(sectionEntries(groups, 'tax', names).map(e => e.name)).toEqual(['Income Tax']);
+    expect(sectionEntries(groups, 'expense', names).map(e => e.name)).not.toContain('Income Tax');
   });
 });

@@ -9,7 +9,10 @@
  * Pure: no React.
  */
 
-export const PL_SECTIONS = [['income', 'Income'], ['expense', 'Expenses']];
+export const PL_SECTIONS = [['income', 'Income'], ['expense', 'Expenses'], ['tax', 'Income Tax']];
+
+/** Income tax isn't an ordinary expense: the P&L shows it after the profit before tax. */
+export const isIncomeTax = cat => cat?.t === 'expense' && /\b(income tax|payg|medicare levy)\b/i.test(cat.l || '');
 export const BS_SECTIONS = [['asset', 'Assets'], ['liability', 'Liabilities'], ['equity', 'Equity']];
 
 const norm = text => String(text || '').trim().toLowerCase();
@@ -33,7 +36,7 @@ const BANK_GROUPS = { checking: 'Cash & Bank', savings: 'Cash & Bank', investmen
 /** Items for the P&L: income and expense accounts. */
 export function plItems(cats) {
   return cats.filter(c => c.t === 'income' || c.t === 'expense')
-    .map(c => ({ key: c.id, name: c.l, section: c.t, group: null, active: c.is_active !== false }));
+    .map(c => ({ key: c.id, name: c.l, section: isIncomeTax(c) ? 'tax' : c.t, group: null, active: c.is_active !== false }));
 }
 
 /** Items for the Balance Sheet: bank accounts and asset, liability and equity accounts. */
