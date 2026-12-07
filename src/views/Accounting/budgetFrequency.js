@@ -27,3 +27,7 @@ export function budgetEntries(budgets) {
     return [b.category_id, { amount: amount || 0, frequency }];
   }));
 }
+
+export function toYearly(amount, frequency = 'monthly') {
+  return Math.round((Number(amount) || 0) * (PER_YEAR[frequency] ?? 12) * 100) / 100;
+}

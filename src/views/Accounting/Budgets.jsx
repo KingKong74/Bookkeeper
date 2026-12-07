@@ -5,23 +5,23 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { upsertBudget } from '../../lib/supabase';
-import { fmt, fmtSigned, filterByDateRange, currentFYStart } from '../../utils/helpers';
-import { budgetMonths } from '../dashboardData';
-import { FREQUENCIES, budgetEntries, toMonthly } from './budgetFrequency';
+import { fmt, fmtSigned, filterByDateRange, currentFYStart, fyDateRange, fyLabel } from '../../utils/helpers';
+import { FREQUENCIES, budgetEntries, toMonthly, toYearly } from './budgetFrequency';
 import { MetricCard } from '../../components/ui/index';
-import { PeriodBar } from '../../components/ui/PeriodBar';
 
 // Budgets are stored per financial year (integer fy_start, as loaded by AppContext) as an
-// amount per frequency plus its monthly equivalent; the page scales them to the selected period.
+// amount per frequency plus its monthly equivalent. The page always shows that financial year:
+// the annual budget against the year's actual spend, whatever period Reports is set to.
 const same = (x = {}, y = {}) => (x.amount || 0) === (y.amount || 0) && (x.frequency || 'monthly') === (y.frequency || 'monthly');
 
 export function Budgets() {
-  const { txns, cats, catMap, budgets, setBudgets, org, dateFrom, dateTo, toast } = useApp();
+  const { txns, cats, catMap, budgets, setBudgets, org, toast } = useApp();
+  const fyStart = currentFYStart();
+  const { from: dateFrom, to: dateTo } = fyDateRange(fyStart);
   const [saving, setSaving] = React.useState(false);
   const saved = React.useMemo(() => budgetEntries(budgets), [budgets]);
   const [localBudgets, setLocalBudgets] = React.useState(saved);
   React.useEffect(() => { setLocalBudgets(saved); }, [saved]);
-  const months = dateFrom && dateTo ? budgetMonths(dateFrom, dateTo) : 1;
   // Net spend per expense account: refunds into an expense account reduce it.
   const actuals = {};
   filterByDateRange(txns, dateFrom, dateTo).forEach(t => {
@@ -30,7 +30,7 @@ export function Budgets() {
   });
   const expenseCats = cats.filter(c => c.t === 'expense');
   const entry = id => localBudgets[id] || { amount: 0, frequency: 'monthly' };
-  const budgetFor = id => toMonthly(entry(id).amount, entry(id).frequency) * months;
+  const budgetFor = id => toYearly(entry(id).amount, entry(id).frequency);
   const totalBudget = expenseCats.reduce((s, c) => s + budgetFor(c.id), 0);
   const totalActual = expenseCats.reduce((s, c) => s + (actuals[c.id] || 0), 0);
   const changed = Object.keys({ ...saved, ...localBudgets }).filter(id => !same(saved[id], localBudgets[id]));
@@ -40,7 +40,6 @@ export function Budgets() {
   async function saveBudgets() {
     setSaving(true);
     try {
-      const fyStart = currentFYStart();
       // Upsert every changed budget, zeros included, so a cleared budget stays cleared.
       const rows = await Promise.all(changed.map(id => {
         const { amount, frequency } = entry(id);
@@ -55,7 +54,6 @@ export function Budgets() {
   }
   return (
     <div>
-      <PeriodBar/>
       <div className="metrics">
         <MetricCard label="Budgeted" value={fmt(totalBudget)} valueClass="va"/>
         <MetricCard label="Actual"   value={fmt(totalActual)} valueClass="vn"/>
@@ -63,9 +61,9 @@ export function Budgets() {
         <MetricCard label="Used"     value={`${totalBudget>0?Math.round(totalActual/totalBudget*100):0}%`} valueClass="va"/>
       </div>
       <div className="card">
-        <div className="ch"><h3>Budget vs actual</h3><span className="dash-meta" style={{ marginLeft:8, fontSize:11, color:'var(--stone)' }}>Budget column is for the selected period ({+months.toFixed(2)} months)</span><div className="ch-r"><button className="btn btn-a btn-sm" onClick={saveBudgets} disabled={saving||changed.length===0}>{saving?'Saving…':'Save budgets'}</button></div></div>
+        <div className="ch"><h3>Budget vs actual</h3><span className="dash-meta" style={{ marginLeft:8, fontSize:11, color:'var(--stone)' }}>{fyLabel(fyStart)} · budget and actual for the full year</span><div className="ch-r"><button className="btn btn-a btn-sm" onClick={saveBudgets} disabled={saving||changed.length===0}>{saving?'Saving…':'Save budgets'}</button></div></div>
         <div style={{ display:'grid', gridTemplateColumns:'1fr 190px 90px 80px 55px', borderBottom:'0.5px solid var(--bd)' }}>
-          {['Account','Target','Budget','Actual','Used'].map(h=><span key={h} style={{ fontSize:10, fontWeight:500, color:'var(--stone)', textTransform:'uppercase', letterSpacing:'0.05em', padding:'6px 10px' }}>{h}</span>)}
+          {['Account','Target','Budget / yr','Actual','Used'].map(h=><span key={h} style={{ fontSize:10, fontWeight:500, color:'var(--stone)', textTransform:'uppercase', letterSpacing:'0.05em', padding:'6px 10px' }}>{h}</span>)}
         </div>
         {expenseCats.map(c=>{const m=entry(c.id),b=budgetFor(c.id),a=actuals[c.id]||0,pct=b>0?Math.round(a/b*100):0,over=a>b;return(
           <div key={c.id} style={{ display:'grid', gridTemplateColumns:'1fr 190px 90px 80px 55px', borderBottom:'0.5px solid var(--bd)', alignItems:'center' }}>
