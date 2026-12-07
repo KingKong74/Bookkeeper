@@ -418,16 +418,19 @@ export async function getBudgets(orgId, fyStart) {
   return data;
 }
 
-/** Upsert a budget row (insert or update) */
-export async function upsertBudget(orgId, categoryId, fyStart, monthlyAmount) {
-  const { data, error } = await supabase
-    .from('budgets')
-    .upsert(
-      { org_id: orgId, category_id: categoryId, fy_start: fyStart, monthly_amount: monthlyAmount },
-      { onConflict: 'org_id,category_id,fy_start' }
-    )
-    .select()
-    .single();
+/**
+ * Upsert a budget row (insert or update). amount/frequency are what the user entered;
+ * monthlyAmount is its monthly equivalent. If the database predates migration 030 (no
+ * frequency column), the row is saved with the monthly equivalent only.
+ */
+export async function upsertBudget(orgId, categoryId, fyStart, monthlyAmount, amount = monthlyAmount, frequency = 'monthly') {
+  const base = { org_id: orgId, category_id: categoryId, fy_start: fyStart, monthly_amount: monthlyAmount };
+  const save = row => supabase.from('budgets')
+    .upsert(row, { onConflict: 'org_id,category_id,fy_start' }).select().single();
+  let { data, error } = await save({ ...base, amount, frequency });
+  if (error && (error.code === 'PGRST204' || /frequency|amount/.test(error.message || ''))) {
+    ({ data, error } = await save(base));
+  }
   if (error) throw error;
   return data;
 }
