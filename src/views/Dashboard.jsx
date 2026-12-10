@@ -1,7 +1,9 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { newId, useOrgSetting } from '../hooks/useOrgSetting';
+import { newId, useObligations, useOrgSetting } from '../hooks/useOrgSetting';
 import { ObligationModal } from '../components/layout/QuickAdd';
+import { SettlementModal } from '../components/layout/SettlementModal';
+import { TransactionModal } from './Banking/TransactionModal';
 import { includeUnpostedAllocations } from './Reports/reportHelpers';
 import { buildBSFromJournals, filterByDateRange } from '../utils/helpers';
 import {
@@ -617,54 +619,43 @@ function BankCard({ account, balance, count, statement, to, bookAt, onNavigate, 
   </Card>;
 }
 
-const EXAMPLES = {
-  receivable: [
-    ['Mia Chen', 'Share of December electricity', '', 4, 186.40],
-    ['Daniel Brooks', 'Personal loan repayment', '', 10, 250],
-    ['Sam Patel', 'Shared internet bill', '', 16, 42.60],
-  ],
-  payable: [
-    ['Telstra', 'Mobile and internet', 'TEL-2981', 9, 89],
-    ['Origin Energy', 'Quarterly electricity', 'OE-5412', 13, 148.50],
-    ['River City Plumbing', 'Hot water repair', 'RCP-1064', 19, 350],
-  ],
-};
-
-function Obligations({ kind, items, today, ledgerTotal, onAdd, onSettle }) {
+function Obligations({ kind, items, today, ledgerTotal, onAdd, onSettle, onViewTransaction }) {
   const receivable = kind === 'receivable';
-  const outstanding = items.filter(item => !item.paidOn).sort((a, b) => (a.due || a.issued).localeCompare(b.due || b.issued));
-  const example = outstanding.length === 0;
-  const rows = example ? EXAMPLES[kind].map(([contact, description, reference, days, amount]) => ({
-    id: contact, contact, description, reference, amount, due: shiftDays(today, days), issued: shiftDays(today, -8),
-  })) : outstanding;
-  const total = rows.reduce((sum, item) => sum + Number(item.amount), 0);
-  const noun = receivable ? ['expected repayment', 'expected repayments'] : ['bill', 'bills'];
-  const detail = item => {
-    const due = item.due ? `${receivable ? 'Expected' : 'Due'} ${dayLabel(item.due)}` : 'No due date';
-    return receivable
-      ? [due, item.description, item.reference].filter(Boolean).join(' · ')
-      : [due, item.reference && 'Invoice ' + item.reference, item.description, item.issued && 'received ' + dayLabel(item.issued)].filter(Boolean).join(' · ');
-  };
-  return <Card title={receivable ? 'Owed to you' : 'Bills to pay'} className={example ? 'dash-ops is-example' : 'dash-ops'}
+  const outstanding = items.filter(item => !item.paidOn).sort((a, b) =>
+    (a.due || a.issued || '').localeCompare(b.due || b.issued || ''));
+  const settled = items.filter(item => item.paidOn).sort((a, b) => b.paidOn.localeCompare(a.paidOn));
+  const total = outstanding.reduce((sum, item) => sum + Number(item.amount), 0);
+  return <Card title={receivable ? 'Owed to you' : 'Bills to pay'} className="dash-ops"
     action={<LinkButton onClick={onAdd}>{receivable ? 'New invoice' : 'Record a bill'}</LinkButton>}>
-    <p className="dash-value">{money(total)}</p>
-    <p className="dash-meta">
-      {example ? <span className="dash-chip">Example</span> : null}
-      {rows.length} {rows.length === 1 ? noun[0] : noun[1]}
-    </p>
-    <div className="dash-due-list">
-      {rows.map(item => {
-        const overdue = !example && item.due && item.due < today;
+    {outstanding.length ? <>
+      <p className="dash-value">{money(total)}</p>
+      <p className="dash-meta">{outstanding.length} outstanding</p>
+    </> : <p className="dash-meta">{receivable ? 'Nothing owed to you.' : 'All paid up.'}</p>}
+    {outstanding.length > 0 && <div className="dash-due-list">
+      {outstanding.map(item => {
+        const overdue = item.due && item.due < today;
+        const due = item.due ? `${receivable ? 'Expected' : 'Due'} ${dayLabel(item.due)}` : 'No due date';
         return <div className="dash-obligation" key={item.id}>
           <div><strong>{item.contact}</strong>
-            <span className={`dash-meta ${overdue ? 'dash-attn' : ''}`}>{overdue ? 'Overdue · ' : ''}{detail(item)}</span></div>
+            <span className={`dash-meta ${overdue ? 'dash-attn' : ''}`}>
+              {[overdue && 'Overdue', due, item.reference, item.description].filter(Boolean).join(' · ')}
+            </span></div>
           <span className="dash-obligation-end"><b>{money(Number(item.amount))}</b>
-            {!example && <button type="button" className="dash-link" onClick={() => onSettle(item.id)}>
-              {receivable ? 'Mark received' : 'Mark paid'}</button>}</span>
+            <button type="button" className="dash-link" onClick={() => onSettle(item)}>
+              {receivable ? 'Mark received' : 'Mark paid'}</button></span>
         </div>;
       })}
-    </div>
-    {example && <p className="dash-meta dash-note">Examples only. Add your own with <b>+</b> in the top bar or {receivable ? 'New invoice' : 'Record a bill'}.</p>}
+    </div>}
+    {settled.length > 0 && <details className="dash-due-list">
+      <summary>{receivable ? 'Received' : 'Paid'} ({settled.length})</summary>
+      {settled.map(item => <div className="dash-obligation" key={item.id}>
+        <div><strong>{item.contact}</strong><span className="dash-meta">{formatDate(item.paidOn)}</span></div>
+        <span className="dash-obligation-end"><b>{money(Number(item.amount))}</b>
+          {item.transactionId && <LinkButton onClick={() => onViewTransaction(item.transactionId)}>View transaction</LinkButton>}
+          <LinkButton onClick={() => onSettle(item)}>Update settlement</LinkButton>
+        </span>
+      </div>)}
+    </details>}
     {Math.abs(ledgerTotal) >= .005 && <p className="dash-meta dash-note">{receivable ? 'Receivable' : 'Payable'} accounts in the ledger: {money(ledgerTotal)}</p>}
   </Card>;
 }
@@ -745,12 +736,13 @@ export function Dashboard({ onNavigate }) {
   const worthChangePercent = openingWorth !== 0 ? worthChange / Math.abs(openingWorth) * 100 : null;
   const [plan, savePlan] = useOrgSetting('surplusPlan', DEFAULT_PLAN);
   const [statements, saveStatements] = useOrgSetting('bankStatements', {});
-  const [receivableItems, saveReceivables] = useOrgSetting('receivables', []);
-  const [payableItems, savePayables] = useOrgSetting('payables', []);
+  const [receivableItems, saveReceivables] = useObligations('receivables');
+  const [payableItems, savePayables] = useObligations('payables');
+  const [settlement, setSettlement] = useState(null);
+  const [transactionId, setTransactionId] = useState(null);
   const [adding, setAdding] = useState(null);
   const surplus = forecast === null ? null : forecast * HORIZON;
   const allocation = allocate(Array.isArray(plan) && plan.length ? plan : DEFAULT_PLAN, surplus ?? 0);
-  const settle = save => id => save(list => list.map(item => item.id === id ? { ...item, paidOn: today } : item));
   const setRange = value => { setPeriod(value); setExpanded(null); };
   const open = name => setExpanded(current => current === name ? null : name);
   const openProps = name => ({
@@ -896,14 +888,20 @@ export function Dashboard({ onNavigate }) {
       </div>
     </section>
     <section className="dash-two" aria-label="Receivables and bills">
-      <Obligations kind="receivable" items={Array.isArray(receivableItems) ? receivableItems : []} today={today}
+      <Obligations kind="receivable" items={receivableItems} today={today}
         ledgerTotal={receivables.reduce((total, line) => total + line.net, 0)}
-        onAdd={() => setAdding('receivable')} onSettle={settle(saveReceivables)} />
-      <Obligations kind="payable" items={Array.isArray(payableItems) ? payableItems : []} today={today}
+        onAdd={() => setAdding('receivable')} onSettle={item => setSettlement({ kind: 'receivable', item })} onViewTransaction={setTransactionId} />
+      <Obligations kind="payable" items={payableItems} today={today}
         ledgerTotal={payables.reduce((total, line) => total + line.net, 0)}
-        onAdd={() => setAdding('payable')} onSettle={settle(savePayables)} />
+        onAdd={() => setAdding('payable')} onSettle={item => setSettlement({ kind: 'payable', item })} onViewTransaction={setTransactionId} />
     </section>
     {adding && <ObligationModal kind={adding} onClose={() => setAdding(null)} />}
+    {settlement && <SettlementModal {...settlement} today={today} transactions={posted} accounts={accountMap}
+      obligations={[...receivableItems, ...payableItems]}
+      save={settlement.kind === 'receivable' ? saveReceivables : savePayables}
+      onClose={() => setSettlement(null)} />}
+    {transactionId && <TransactionModal txnId={transactionId} onClose={() => setTransactionId(null)} />}
+
 
     <section className="dash-two" aria-label="Budgets and prior period">
       <Card title={currentMonth ? formatMonth(from).split(' ')[0] + ' budgets' : 'Budgets'}

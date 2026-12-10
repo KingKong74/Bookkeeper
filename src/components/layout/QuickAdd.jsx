@@ -5,8 +5,9 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { AddTransactionModal } from '../../views/Banking/AddTransactionModal';
-import { newId, useOrgSetting } from '../../hooks/useOrgSetting';
+import { newId, useObligations } from '../../hooks/useOrgSetting';
 import { useApp } from '../../context/AppContext';
+import { todayISO } from '../../views/dashboardData';
 
 const ITEMS = [
   ['receivable', 'Invoice', 'Money someone owes you'],
@@ -23,10 +24,10 @@ const OBLIGATION_KINDS = {
 export function ObligationModal({ kind, onClose }) {
   const { toast } = useApp();
   const meta = OBLIGATION_KINDS[kind];
-  const [, save] = useOrgSetting(meta.key, []);
+  const [, save] = useObligations(meta.key);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayISO();
 
   async function submit(event) {
     event.preventDefault();
@@ -41,7 +42,7 @@ export function ObligationModal({ kind, onClose }) {
         id: newId(), contact: fields.contact.trim(), description: fields.description.trim(),
         reference: fields.reference.trim(), amount, issued: fields.issued || today, due: fields.due || null, paidOn: null,
       };
-      await save(list => [...(Array.isArray(list) ? list : []), record]);
+      await save(list => [...list, record]);
       toast(meta.saved);
       onClose();
     } catch (failure) {

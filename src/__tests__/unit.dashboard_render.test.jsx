@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const daysAgo = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 let settings = {};
@@ -22,7 +22,7 @@ vi.mock('../context/AppContext', () => ({
 const { Dashboard } = await import('../views/Dashboard');
 
 describe('Dashboard render', () => {
-  it('shows statement vs book balances, reconcile actions and example obligations', () => {
+  it('shows statement vs book balances, reconcile actions and empty obligation balances', () => {
     settings = {};
     const html = renderToStaticMarkup(<Dashboard onNavigate={() => {}} />);
     expect(html).toContain('Statement balance');
@@ -31,7 +31,8 @@ describe('Dashboard render', () => {
     expect(html).toContain('Review reconciled');
     expect(html).toContain('background:#d4a017');
     expect(html).toContain('Owed to you');
-    expect(html).toContain('Example');
+    expect(html).toContain('Nothing owed to you.');
+    expect(html).toContain('All paid up.');
   });
 
   it('shows saved bills, the account number and the surplus allocation', () => {
@@ -45,5 +46,13 @@ describe('Dashboard render', () => {
     expect(html).toContain('Mark paid');
     expect(html).toContain('Investments');
     expect(html).toContain('Offset');
+  });
+
+  it('keeps settled invoices in history with a link to the bank transaction', () => {
+    settings = { receivables: [{ id: 'i1', contact: 'Customer', amount: 50, paidOn: daysAgo(1), transactionId: 't1' }] };
+    const html = renderToStaticMarkup(<Dashboard onNavigate={() => {}} />);
+    expect(html).toContain('Nothing owed to you.');
+    expect(html).toContain('Received (1)');
+    expect(html).toContain('View transaction');
   });
 });

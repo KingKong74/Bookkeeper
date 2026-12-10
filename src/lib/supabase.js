@@ -1019,22 +1019,25 @@ export async function getOrgSettings(orgId) {
   return data?.settings ?? {};
 }
 
-/** Update a single org setting key — fetch current, merge, write back */
+/** Update a single organisation setting without replacing other keys. */
 export async function updateOrgSetting(orgId, key, value) {
-  const { data: current } = await supabase
-    .from('organisations')
-    .select('settings')
-    .eq('id', orgId)
-    .single();
-  const merged = { ...(current?.settings ?? {}), [key]: value };
-  const { data: updated, error } = await supabase
-    .from('organisations')
-    .update({ settings: merged })
-    .eq('id', orgId)
-    .select('settings')
-    .single();
-  if (error) throw error;
-  return updated?.settings ?? merged;
+  return changeOrgSetting(orgId, key, () => value);
+}
+
+/** Apply a record change to the latest settings without overwriting a concurrent save. */
+export async function changeOrgSetting(orgId, key, change) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { data, error } = await supabase.from('organisations').select('settings').eq('id', orgId).single();
+    if (error) throw error;
+    const settings = { ...data.settings, [key]: change(data.settings?.[key], data.settings) };
+    const query = supabase.from('organisations').update({ settings }).eq('id', orgId);
+    const { data: updated, error: updateError } = await (data.settings == null
+      ? query.is('settings', null)
+      : query.eq('settings', JSON.stringify(data.settings))).select('settings').maybeSingle();
+    if (updateError) throw updateError;
+    if (updated) return updated.settings;
+  }
+  throw new Error('Settings changed while saving. Please try again.');
 }
 
 // ════════════════════════════════════════════════════════════

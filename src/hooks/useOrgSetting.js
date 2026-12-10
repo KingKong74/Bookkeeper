@@ -4,7 +4,7 @@
  * that don't yet warrant their own table.
  */
 import { useApp } from '../context/AppContext';
-import { updateOrgSetting } from '../lib/supabase';
+import { changeOrgSetting, updateOrgSetting } from '../lib/supabase';
 
 export function useOrgSetting(key, fallback) {
   const { org, orgSettings, setOrgSettings } = useApp();
@@ -19,3 +19,14 @@ export function useOrgSetting(key, fallback) {
 }
 
 export const newId = () => (crypto.randomUUID?.() ?? String(Date.now()) + Math.random().toString(16).slice(2));
+
+export function useObligations(key) {
+  const { org, orgSettings, setOrgSettings } = useApp();
+  const items = orgSettings?.[key];
+  async function save(change) {
+    const settings = await changeOrgSetting(org.id, key, (current, all) =>
+      change(Array.isArray(current) ? current : [], all ?? {}));
+    setOrgSettings(previous => ({ ...previous, receivables: settings.receivables, payables: settings.payables }));
+  }
+  return [Array.isArray(items) ? items : [], save];
+}
