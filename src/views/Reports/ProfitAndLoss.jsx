@@ -95,14 +95,14 @@ export function ProfitAndLoss() {
             {incomeBlocks.length > 0 && (
               <>
                 <Section title="Income" />
-                <Blocks blocks={incomeBlocks} open={drillAccount} />
+                <Blocks blocks={incomeBlocks} open={drillAccount} memberIndent={1} />
                 <Total label="Total income" values={totals.income} indent={0} />
               </>
             )}
             {expenseBlocks.length > 0 && (
               <>
                 <Section title="Expenses" />
-                <Blocks blocks={expenseBlocks} open={drillAccount} />
+                <Blocks blocks={expenseBlocks} open={drillAccount} memberIndent={1} />
                 <Total label="Total expenses" values={totals.expense} indent={0} />
               </>
             )}
@@ -110,7 +110,7 @@ export function ProfitAndLoss() {
               <>
                 <Total label="Net profit before tax" values={totals.beforeTax} indent={0} grand />
                 <Section title="Income tax" />
-                <Blocks blocks={taxBlocks} open={drillAccount} />
+                <Blocks blocks={taxBlocks} open={drillAccount} memberIndent={1} />
                 <Total label="Total income tax" values={totals.tax} indent={0} />
                 <Total label="Net profit after tax" values={totals.net} indent={0} grand />
               </>

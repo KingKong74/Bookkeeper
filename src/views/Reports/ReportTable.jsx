@@ -184,13 +184,13 @@ export function Total({ label, values, indent = 1, grand = false }) {
  * heading holding one account of the same name, a plain line. `open(row)` returns the column
  * handler for that row's figures.
  */
-export function Blocks({ blocks, open, indent = 1 }) {
+export function Blocks({ blocks, open, indent = 1, memberIndent = indent + 1 }) {
   return blocks.map(({ group, rows, plain }) => (plain
     ? <Line key={group.id} label={rows[0].label} values={rows[0].values} open={open?.(rows[0])} indent={indent} />
     : (
       <div key={group.id} role="rowgroup">
         <Section title={group.title} level={2} />
-        {rows.map(row => <Line key={row.key} label={row.label} values={row.values} open={open?.(row)} indent={indent + 1} sub />)}
+        {rows.map(row => <Line key={row.key} label={row.label} values={row.values} open={open?.(row)} indent={memberIndent} sub />)}
         <Total label={`Total ${group.title}`} values={rows[0].values.map((_, i) => rows.reduce((sum, row) => sum + row.values[i], 0))} indent={indent} />
       </div>
     )));
