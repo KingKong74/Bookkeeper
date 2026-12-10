@@ -55,6 +55,8 @@ function LedgerShell() {
   const [savedView, setView] = useLocalStorage('ledger.activeView', 'dashboard');
   const view = Object.hasOwn(VIEW_TITLES, savedView) ? savedView : 'dashboard';
   const dashboard = view === 'dashboard';
+  const studioReport = view === 'pl' || view === 'balance';
+  const responsiveShell = dashboard || studioReport;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = React.useRef(null);
   const sidebar = React.useRef(null);
@@ -126,7 +128,7 @@ function LedgerShell() {
       case 'settings':     return <Settings />;
       case 'trial':        return <TrialBalance />;
       case 'pl':           return <ProfitAndLoss />;
-      case 'balance':      return <BalanceSheet />;
+      case 'balance':      return <BalanceSheet onNavigate={navigateTo} />;
       case 'payees':       return <PayeeReport />;
       default:             return <Dashboard onNavigate={navigateTo} />;
     }
@@ -144,22 +146,22 @@ function LedgerShell() {
     user={user}
     orgName={org?.name}
     onSignOut={handleSignOut}
-    responsiveDashboard={dashboard}
+    responsiveDashboard={responsiveShell}
     onCloseMenu={menuOpen ? closeMenu : undefined}
   />;
 
   return (
-    <div className={dashboard ? 'shell shell-dashboard' : 'shell'} onKeyDown={event => {
+    <div className={`shell${responsiveShell ? ' shell-dashboard' : ''}${studioReport ? ' shell-reports' : ''}`} onKeyDown={event => {
       if (menuOpen && event.key === 'Escape') closeMenu();
     }}>
-      {dashboard ? <div id="dashboard-navigation" ref={sidebar} className={menuOpen ? 'dash-side is-open' : 'dash-side'}>
+      {responsiveShell ? <div id="dashboard-navigation" ref={sidebar} className={menuOpen ? 'dash-side is-open' : 'dash-side'}>
         {navigation}
       </div> : navigation}
-      {dashboard && menuOpen && <button tabIndex={-1} className="dash-backdrop" aria-label="Close menu" onClick={closeMenu} />}
+      {responsiveShell && menuOpen && <button tabIndex={-1} className="dash-backdrop" aria-label="Close menu" onClick={closeMenu} />}
       <div className="main" inert={menuOpen}>
         <div className="topbar">
           <div className="tb-left">
-            {dashboard && <button className="btn btn-ghost dash-menu" type="button" ref={menuButton}
+            {responsiveShell && <button className="btn btn-ghost dash-menu" type="button" ref={menuButton}
               aria-label="Menu" aria-expanded={menuOpen} aria-controls="dashboard-navigation"
               onClick={() => setMenuOpen(!menuOpen)}>
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
@@ -173,7 +175,7 @@ function LedgerShell() {
             {dashboard && pendingReview > 0 && <button className="btn dash-review" onClick={() => navigateTo('approve')}>
               {pendingReview} to review
             </button>}
-            {['trial','pl','balance','payees','tax'].includes(view) && (
+            {['trial','pl','balance','payees','tax'].includes(view) && (!studioReport || typeof sendPrompt === 'function') && (
               <button className="btn" onClick={() => typeof sendPrompt === 'function' && sendPrompt(`Analyse my ${VIEW_TITLES[view]} for ${periodLabel}`)}>
                 Ask Claude ↗
               </button>

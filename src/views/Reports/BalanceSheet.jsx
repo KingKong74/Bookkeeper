@@ -1,37 +1,37 @@
 /**
  * views/Reports/BalanceSheet.jsx
  * Balance Sheet: Assets and Liabilities under the headings of the report layout (editable on
- * the report, saved to the organisation), Net Assets, then Equity with Current Year Earnings
- * and Retained Earnings. One column per "as at" date: the end of the range, then any
+ * the report, saved to the organisation), Net assets, then Equity with Current year earnings
+ * and Retained earnings. One column per "as at" date: the end of the range, then any
  * comparisons. Every account figure opens the transactions behind it.
  */
 import { useMemo, useState } from 'react';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
 import { useApp } from '../../context/AppContext';
 import { buildBSFromJournals, buildPLFromJournals, filterByDateRange } from '../../utils/helpers';
-import { A4Paper } from './reportComponents';
+import { ReportWorkspace } from './ReportWorkspace';
+import { MetricCard } from '../../components/ui/index';
 import { DrillPanel } from './DrillPanel';
-import { ReportControls, Statement, Section, Line, Total, Blocks } from './ReportTable';
-import { LayoutEditor } from './LayoutEditor';
+import { Statement, Section, Line, Total, Blocks } from './ReportTable';
 import { useReportLayout } from '../../hooks/useReportLayout';
-import { buildPeriods, longDate, fyStartOf } from './reportPeriods';
+import { balanceDates, longDate, fyStartOf, statementAmount } from './reportPeriods';
 import { BS_SECTIONS, bsItems, resolveLayout, sectionBlocks } from './reportLayout';
 import { includeUnpostedAllocations } from './reportHelpers';
 
 const BEGINNING = '2000-01-01';
+const percentage = new Intl.NumberFormat('en-AU', { style: 'percent', maximumFractionDigits: 1 });
 
-export function BalanceSheet() {
+export function BalanceSheet({ onNavigate }) {
   const { txns, cats, catMap, dateFrom, dateTo, journals, accounts } = useApp();
   const [drill, setDrill] = useState(null);
-  const [editing, setEditing] = useState(false);
   const layout = useReportLayout('bs');
-  const [compare, setCompare] = useLocalStorage('ledger.BalanceSheet.compare', 'none');
+  const [comparison, setComparison] = useLocalStorage('ledger.BalanceSheet.snapshotComparison', { unit: 'financial-year', count: 1 });
   const [showZero, setShowZero] = useLocalStorage('ledger.BalanceSheet.showZero', false);
   const [codes, setCodes] = useLocalStorage('ledger.BalanceSheet.codes', false);
   const accountMap = useMemo(() => Object.fromEntries((accounts || []).map(a => [a.id, a])), [accounts]);
   const reportJournals = useMemo(() => includeUnpostedAllocations(journals, txns, catMap, accountMap), [journals, txns, catMap, accountMap]);
   const hasJournals = reportJournals.some(j => (j.journal_lines || j.lines || []).some(l => l.category_id));
-  const periods = useMemo(() => buildPeriods(dateFrom, dateTo, compare), [dateFrom, dateTo, compare]);
+  const periods = useMemo(() => balanceDates(dateTo, comparison.unit, comparison.count).map(to => ({ to })), [dateTo, comparison]);
   const items = useMemo(() => bsItems(cats || [], accounts || []), [cats, accounts]);
   const sections = useMemo(() => new Map(items.map(item => [item.key, item.section])), [items]);
   const groups = useMemo(() => resolveLayout(layout.saved, items, BS_SECTIONS), [layout.saved, items]);
@@ -71,15 +71,15 @@ export function BalanceSheet() {
       return { values, meta, earnings };
     });
 
-    const keys = [...new Set(columns.flatMap(c => Object.keys(c.values)))];
+    const keys = [...new Set([...columns.flatMap(c => Object.keys(c.values)), ...(showZero ? items.map(item => item.key) : [])])];
     const rowsByKey = new Map();
     const totals = { asset: periods.map(() => 0), liability: periods.map(() => 0), equity: periods.map(() => 0) };
     for (const key of keys) {
-      const meta = columns.find(c => c.meta[key])?.meta[key];
-      const section = sections.get(key) ?? (meta.cat?.t || 'asset');
+      const meta = columns.find(c => c.meta[key])?.meta[key] ?? { cat: catMap[key.slice(4)] };
+      const section = sections.get(key) ?? (meta?.cat?.t || 'asset');
       const values = columns.map(c => c.values[key] || 0);
       values.forEach((v, i) => { totals[section][i] += v; });
-      if (values.every(v => Math.abs(v) < 0.005) && !(showZero && meta.bank)) continue;
+      if (values.every(v => Math.abs(v) < 0.005) && !showZero) continue;
       const name = meta.bank ? meta.bank.name : meta.cat.l;
       const code = meta.cat?.code;
       rowsByKey.set(key, { key, meta, section, values, name, label: codes && code ? `${code}  ${name}` : name });
@@ -88,7 +88,7 @@ export function BalanceSheet() {
     const earnings = columns.map(c => c.earnings);
     const retained = periods.map((_, i) => netAssets[i] - totals.equity[i] - earnings[i]);
     return { rowsByKey, totals, netAssets, earnings, retained };
-  }, [periods, accounts, txns, reportJournals, catMap, accountMap, hasJournals, showZero, codes, sections]);
+  }, [periods, accounts, txns, reportJournals, catMap, accountMap, hasJournals, showZero, codes, sections, items]);
 
   const open = row => index => {
     const asAt = periods[index].to;
@@ -99,43 +99,49 @@ export function BalanceSheet() {
     setDrill({ cat, from: BEGINNING, to: asAt });
   };
   const columns = periods.map(p => ({ label: longDate(p.to), title: `As at ${longDate(p.to)}` }));
-  const blocks = section => sectionBlocks(groups, section, sheet.rowsByKey);
   const names = new Map(items.filter(item => item.active || sheet.rowsByKey.has(item.key)).map(item => [item.key, item.name]));
 
   return (
-    <div>
-      <ReportControls key={`${dateFrom}|${dateTo}|${compare}`} compare={compare} onCompare={setCompare}
-        more={[
-          { id: 'zero', label: 'Show zero-balance bank accounts', checked: showZero, onChange: setShowZero },
+    <>
+      <ReportWorkspace title="Balance sheet" subtitle={`As at ${longDate(dateTo)}`}
+        layout={layout} groups={groups} names={names} amounts={new Map([...sheet.rowsByKey].map(([key, row]) => [key, row.values[0]]))} sections={BS_SECTIONS}
+        controlsKey={`${dateFrom}|${dateTo}`} exportable
+        controls={{ balance: { ...comparison, onChange: setComparison }, more: [
           { id: 'codes', label: 'Show account codes', checked: codes, onChange: setCodes },
-        ]} />
-      <div className="xr-tools">
-        {!editing && <button type="button" className="xl-btn" onClick={() => setEditing(true)}>Edit layout</button>}
-      </div>
-      <A4Paper title="Balance Sheet" subtitle={`As at ${longDate(dateTo)}`}>
-        {editing ? (
-          <LayoutEditor sections={BS_SECTIONS} groups={groups} names={names}
-            onSave={async next => { await layout.save(next); setEditing(false); }}
-            onReset={async () => { await layout.save(null); setEditing(false); }}
-            onCancel={() => setEditing(false)} />
-        ) : (
-          <Statement columns={columns} subColumn>
-            <Section title="Assets" />
-            <Blocks blocks={blocks('asset')} open={open} />
-            <Total label="Total Assets" values={sheet.totals.asset} indent={0} />
-            <Section title="Liabilities" />
-            <Blocks blocks={blocks('liability')} open={open} />
-            <Total label="Total Liabilities" values={sheet.totals.liability} indent={0} />
-            <Total label="Net Assets" values={sheet.netAssets} indent={0} grand />
-            <Section title="Equity" />
-            <Blocks blocks={blocks('equity')} open={open} />
-            <Line label="Current Year Earnings" values={sheet.earnings} />
-            <Line label="Retained Earnings" values={sheet.retained} />
-            <Total label="Total Equity" values={sheet.netAssets} indent={0} />
-          </Statement>
-        )}
-      </A4Paper>
-      {drill && <DrillPanel cat={drill.cat} txns={txns} dateFrom={drill.from} dateTo={drill.to} onClose={() => setDrill(null)} />}
-    </div>
+          { id: 'zero', label: 'Show zero-balance accounts', checked: showZero, onChange: setShowZero },
+        ] }}
+        metrics={<section className="metrics report-kpis" aria-label="Balance sheet totals">
+          <MetricCard label="Total assets" value={statementAmount(sheet.totals.asset[0], true)} />
+          <MetricCard label="Total liabilities" value={statementAmount(sheet.totals.liability[0], true)} />
+          <MetricCard label="Net assets" value={statementAmount(sheet.netAssets[0], true)} valueClass={sheet.netAssets[0] < 0 ? 'vn' : ''} />
+          <MetricCard label="Liabilities to assets" value={sheet.totals.asset[0]
+            ? percentage.format(sheet.totals.liability[0] / sheet.totals.asset[0]) : '—'} />
+        </section>}>
+        {(currentGroups, preview) => {
+          const blocks = section => sectionBlocks(currentGroups, section, sheet.rowsByKey);
+          const drillAccount = preview ? undefined : open;
+          return <>
+            <Statement studio columns={columns} labelHeader="Account" subColumn>
+              <Section title="Assets" />
+              <Blocks blocks={blocks('asset')} open={drillAccount} />
+              <Total label="Total assets" values={sheet.totals.asset} indent={0} />
+              <Section title="Liabilities" />
+              <Blocks blocks={blocks('liability')} open={drillAccount} />
+              <Total label="Total liabilities" values={sheet.totals.liability} indent={0} />
+              <Total label="Net assets" values={sheet.netAssets} indent={0} grand />
+              <Section title="Equity" />
+              <Blocks blocks={blocks('equity')} open={drillAccount} />
+              <Line label="Current year earnings" values={sheet.earnings} />
+              <Line label="Retained earnings" values={sheet.retained} />
+              <Total label="Total equity" values={sheet.netAssets} indent={0} />
+            </Statement>
+            <p className="report-studio-note">Current year earnings reflects net profit after tax.
+              {!preview && onNavigate && <> See <button type="button" onClick={() => onNavigate('pl')}>Profit &amp; loss</button>.</>}
+            </p>
+          </>;
+        }}
+      </ReportWorkspace>
+      {drill && <DrillPanel studio cat={drill.cat} txns={txns} dateFrom={drill.from} dateTo={drill.to} onClose={() => setDrill(null)} />}
+    </>
   );
 }

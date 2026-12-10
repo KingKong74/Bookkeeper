@@ -3,9 +3,11 @@
  * The reports' date bar (date range, compare with, more, update) and the statement table:
  * section headings, account rows whose figures open the transactions behind them, totals.
  */
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { compareOptions, normaliseCompare, presetRanges, presetLabel, figure } from './reportPeriods';
+import { compareOptions, normaliseCompare, presetRanges, presetLabel, figure, statementAmount } from './reportPeriods';
+
+const FigureFormat = createContext(figure);
 
 function useDismiss(open, close) {
   const ref = useRef(null);
@@ -24,8 +26,10 @@ function useDismiss(open, close) {
  * Date range (with presets), Compare with, More (report options) and Update. Nothing changes
  * until Update. Remount it (key) when the applied values change so the draft starts from them.
  */
-export function ReportControls({ compare, onCompare, more = [] }) {
+export function ReportControls({ compare, onCompare, more = [], balance, onExport }) {
   const { dateFrom, dateTo, setReportPeriod } = useApp();
+  const [unit, setUnit] = useState(balance?.unit);
+  const [count, setCount] = useState(balance?.count);
   const [from, setFrom] = useState(dateFrom);
   const [to, setTo] = useState(dateTo);
   const [cmp, setCmp] = useState(normaliseCompare(compare, dateFrom, dateTo));
@@ -33,11 +37,16 @@ export function ReportControls({ compare, onCompare, more = [] }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const presetsRef = useDismiss(presetsOpen, () => setPresetsOpen(false));
   const moreRef = useDismiss(moreOpen, () => setMoreOpen(false));
-  const dirty = from !== dateFrom || to !== dateTo || normaliseCompare(cmp, from, to) !== normaliseCompare(compare, dateFrom, dateTo);
-  const valid = from && to && from <= to;
+  const dirty = (balance && (unit !== balance.unit || count !== balance.count)) || from !== dateFrom || to !== dateTo || normaliseCompare(cmp, from, to) !== normaliseCompare(compare, dateFrom, dateTo);
+  const valid = to && (balance || (from && from <= to));
 
   function update(nextCompare = cmp) {
     if (!valid) return;
+    if (balance) {
+      balance.onChange({ unit, count });
+      if (to !== dateTo) setReportPeriod({ dateFrom: from <= to ? from : to, dateTo: to, fyMode: 'custom' });
+      return;
+    }
     const fy = /^(\d{4})-07-01$/.exec(from);
     const fyMode = fy && to === `${Number(fy[1]) + 1}-06-30` ? Number(fy[1]) : 'custom';
     if (from !== dateFrom || to !== dateTo) setReportPeriod({ dateFrom: from, dateTo: to, fyMode });
@@ -50,7 +59,24 @@ export function ReportControls({ compare, onCompare, more = [] }) {
   }
 
   return (
-    <form className="xr-bar" onSubmit={event => { event.preventDefault(); update(); }}>
+    <form className={`xr-bar${balance ? ' xr-snapshot' : ''}`} onSubmit={event => { event.preventDefault(); update(); }}>
+      {balance ? <>
+        <label className="xr-field"><span className="xr-lbl">As at</span>
+          <input className="xr-date" type="date" required value={to} onChange={event => setTo(event.target.value)} />
+        </label>
+        <label className="xr-field"><span className="xr-lbl">Compare with</span>
+          <select value={unit} onChange={event => setUnit(event.target.value)}>
+            <option value="financial-year">Financial year ends</option>
+            <option value="quarter">Quarter ends</option>
+            <option value="month">Month ends</option>
+          </select>
+        </label>
+        <label className="xr-field"><span className="xr-lbl">Prior periods</span>
+          <select value={count} onChange={event => setCount(Number(event.target.value))}>
+            {[0, 1, 2, 3, 4].map(value => <option key={value} value={value}>{value || 'None'}</option>)}
+          </select>
+        </label>
+      </> : <>
       <div className="xr-field">
         <span className="xr-lbl"><b>Date range:</b> {presetLabel(from, to)}</span>
         <div className="xr-range" ref={presetsRef}>
@@ -77,8 +103,9 @@ export function ReportControls({ compare, onCompare, more = [] }) {
           {compareOptions(from, to).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
+      </>}
       <span className="xr-gap" />
-      {more.length > 0 && (
+      {(more.length > 0 || onExport) && (
         <div className="xr-more" ref={moreRef}>
           <button type="button" className="xr-btn" aria-haspopup="menu" aria-expanded={moreOpen} onClick={() => setMoreOpen(value => !value)}>⋮ More</button>
           {moreOpen && (
@@ -89,6 +116,7 @@ export function ReportControls({ compare, onCompare, more = [] }) {
                   {option.label}
                 </label>
               ))}
+              {onExport && <button type="button" role="menuitem" onClick={() => { onExport(); setMoreOpen(false); }}>Export CSV</button>}
             </div>
           )}
         </div>
@@ -100,24 +128,25 @@ export function ReportControls({ compare, onCompare, more = [] }) {
 
 /** A figure that opens the transactions behind it. Zero is a dash, not a link. */
 export function Amount({ value, onOpen, title }) {
-  if (!onOpen || value == null || Math.abs(value) < 0.005) return <span className="xr-num">{figure(value)}</span>;
-  return <button type="button" className="xr-num xr-link" title={title} onClick={onOpen}>{figure(value)}</button>;
+  const format = useContext(FigureFormat);
+  if (!onOpen || value == null || Math.abs(value) < 0.005) return <span className="xr-num">{format(value)}</span>;
+  return <button type="button" className="xr-num xr-link" aria-label={title} title={title} onClick={onOpen}>{format(value)}</button>;
 }
 
 /** The statement: a header row of column labels, then rows. */
 /** `fit`: squeeze comparison columns into the standard page (P&L, Balance Sheet); off for a wide page. */
 /** `subColumn`: with one period, accounts inside a group put their figures in an inner column, leaving
  *  the right-hand column for totals. */
-export function Statement({ columns, labelHeader = '', fit = true, subColumn = false, children }) {
+export function Statement({ columns, labelHeader = '', fit = true, subColumn = false, studio = false, children }) {
   const size = fit && columns.length > 2 ? ` xr-n${Math.min(columns.length, 4)}` : '';
   const sub = subColumn && columns.length === 1 ? ' xr-sub' : '';
   return (
-    <div className={`xr${size}${sub}`} role="table" style={{ '--xr-cols': columns.length }}>
+    <div className={`xr${size}${sub}`} role="table" tabIndex={studio ? 0 : undefined} aria-label={studio ? "Statement figures" : undefined} style={{ '--xr-cols': columns.length }}>
       <div className="xr-row xr-head" role="row">
         <span role="columnheader">{labelHeader}</span>
         {columns.map((column, index) => <span key={index} role="columnheader" title={column.title}>{column.label}</span>)}
       </div>
-      {children}
+      <FigureFormat.Provider value={studio ? statementAmount : figure}>{children}</FigureFormat.Provider>
     </div>
   );
 }
@@ -128,11 +157,12 @@ export function Section({ title, level = 1 }) {
 
 /** An account row: its name, then one figure per column. */
 export function Line({ label, values, open, indent = 1, sub = false }) {
+  const format = useContext(FigureFormat);
   return (
     <div className={`xr-row xr-line xr-in-${indent}${sub ? ' xr-subline' : ''}`} role="row">
       <span role="rowheader">{label}</span>
       {values.map((value, index) => (
-        <span key={index} role="cell"><Amount value={value} onOpen={open ? () => open(index) : null} /></span>
+        <span key={index} role="cell" data-amount={value}><Amount value={value} title={`${label}, ${format(value)}`} onOpen={open ? () => open(index) : null} /></span>
       ))}
     </div>
   );
@@ -140,10 +170,11 @@ export function Line({ label, values, open, indent = 1, sub = false }) {
 
 /** A total: bold, ruled above. `grand` for Net Profit / Net Assets. */
 export function Total({ label, values, indent = 1, grand = false }) {
+  const format = useContext(FigureFormat);
   return (
     <div className={`xr-row xr-total xr-in-${indent}${grand ? ' xr-grand' : ''}`} role="row">
       <span role="rowheader">{label}</span>
-      {values.map((value, index) => <span key={index} role="cell" className="xr-num">{figure(value)}</span>)}
+      {values.map((value, index) => <span key={index} role="cell" data-amount={value} className="xr-num">{format(value)}</span>)}
     </div>
   );
 }
@@ -155,11 +186,11 @@ export function Total({ label, values, indent = 1, grand = false }) {
  */
 export function Blocks({ blocks, open, indent = 1 }) {
   return blocks.map(({ group, rows, plain }) => (plain
-    ? <Line key={group.id} label={rows[0].label} values={rows[0].values} open={open(rows[0])} indent={indent} />
+    ? <Line key={group.id} label={rows[0].label} values={rows[0].values} open={open?.(rows[0])} indent={indent} />
     : (
       <div key={group.id} role="rowgroup">
         <Section title={group.title} level={2} />
-        {rows.map(row => <Line key={row.key} label={row.label} values={row.values} open={open(row)} indent={indent + 1} sub />)}
+        {rows.map(row => <Line key={row.key} label={row.label} values={row.values} open={open?.(row)} indent={indent + 1} sub />)}
         <Total label={`Total ${group.title}`} values={rows[0].values.map((_, i) => rows.reduce((sum, row) => sum + row.values[i], 0))} indent={indent} />
       </div>
     )));

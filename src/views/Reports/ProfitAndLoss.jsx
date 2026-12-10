@@ -9,13 +9,12 @@ import { useMemo, useState } from 'react';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
 import { useApp } from '../../context/AppContext';
 import { MetricCard } from '../../components/ui/index';
-import { fmtReport, filterByDateRange, buildPLFromJournals } from '../../utils/helpers';
-import { A4Paper } from './reportComponents';
+import { filterByDateRange, buildPLFromJournals } from '../../utils/helpers';
+import { ReportWorkspace } from './ReportWorkspace';
 import { DrillPanel } from './DrillPanel';
-import { ReportControls, Statement, Section, Total, Blocks } from './ReportTable';
-import { LayoutEditor } from './LayoutEditor';
+import { Statement, Section, Total, Blocks } from './ReportTable';
 import { useReportLayout } from '../../hooks/useReportLayout';
-import { buildPeriods, rangeText } from './reportPeriods';
+import { buildPeriods, rangeText, statementAmount } from './reportPeriods';
 import { PL_SECTIONS, isIncomeTax, plItems, resolveLayout, sectionBlocks } from './reportLayout';
 import { includeUnpostedAllocations } from './reportHelpers';
 
@@ -38,7 +37,6 @@ function periodAmounts({ hasJournals, journals, txns, catMap, accountMap, from, 
 export function ProfitAndLoss() {
   const { txns, cats, catMap, dateFrom, dateTo, journals, accounts } = useApp();
   const [drill, setDrill] = useState(null);
-  const [editing, setEditing] = useState(false);
   const [compare, setCompare] = useLocalStorage('ledger.ProfitAndLoss.compare', 'none');
   const [codes, setCodes] = useLocalStorage('ledger.ProfitAndLoss.codes', false);
   const layout = useReportLayout('pl');
@@ -70,60 +68,57 @@ export function ProfitAndLoss() {
   const net = totals.net[0];
   const open = row => index => setDrill({ cat: row.cat, from: periods[index].from, to: periods[index].to });
   const columns = periods.map(p => ({ label: p.label, title: rangeText(p.from, p.to) }));
-  const incomeBlocks = sectionBlocks(groups, 'income', rowsByKey);
-  const expenseBlocks = sectionBlocks(groups, 'expense', rowsByKey);
-  const taxBlocks = sectionBlocks(groups, 'tax', rowsByKey);
+  const hasTax = [...rowsByKey.values()].some(row => isIncomeTax(row.cat));
   const names = useMemo(() => new Map(items.filter(item => item.active || rowsByKey.has(item.key)).map(item => [item.key, item.name])), [items, rowsByKey]);
 
   return (
-    <div>
-      <ReportControls key={`${dateFrom}|${dateTo}|${compare}`} compare={compare} onCompare={setCompare}
-        more={[{ id: 'codes', label: 'Show account codes', checked: codes, onChange: setCodes }]} />
-      <div className="metrics">
-        <MetricCard label="Total income" value={fmtReport(income)} valueClass={income >= 0 ? 'vp' : 'vn'} />
-        <MetricCard label="Total expenses" value={fmtReport(expenses)} valueClass={expenses >= 0 ? 'vn' : 'vp'} />
-        <MetricCard label={taxBlocks.length ? 'Net profit after tax' : 'Net profit / (loss)'} value={fmtReport(net)} valueClass={net >= 0 ? 'vp' : 'vn'} />
-        <MetricCard label="Expense ratio" value={`${income > 0 ? Math.round((Math.abs(expenses) / income) * 100) : 0}%`} valueClass="va" />
-      </div>
-      <div className="xr-tools">
-        {!editing && <button type="button" className="xl-btn" onClick={() => setEditing(true)}>Edit layout</button>}
-      </div>
-      <A4Paper title="Profit and Loss" subtitle={`For the period ${rangeText(dateFrom, dateTo)}`}>
-        {editing ? (
-          <LayoutEditor sections={PL_SECTIONS} groups={groups} names={names}
-            onSave={async next => { await layout.save(next); setEditing(false); }}
-            onReset={async () => { await layout.save(null); setEditing(false); }}
-            onCancel={() => setEditing(false)} />
-        ) : (
-          <Statement columns={columns} subColumn>
+    <>
+      <ReportWorkspace title="Profit and loss" subtitle={`For the period ${rangeText(dateFrom, dateTo)}`}
+        layout={layout} groups={groups} names={names} amounts={new Map([...rowsByKey].map(([key, row]) => [key, row.values[0]]))} sections={PL_SECTIONS}
+        controlsKey={`${dateFrom}|${dateTo}|${compare}`}
+        controls={{ compare, onCompare: setCompare, more: [
+          { id: 'codes', label: 'Show account codes', checked: codes, onChange: setCodes },
+        ] }}
+        metrics={<section className="metrics report-kpis" aria-label="Profit and loss totals">
+          <MetricCard label="Total income" value={statementAmount(income, true)} valueClass={income > 0 ? 'vp' : ''} />
+          <MetricCard label="Total expenses" value={statementAmount(expenses, true)} />
+          <MetricCard label={hasTax ? 'Net profit after tax' : 'Net profit / (loss)'} value={statementAmount(net, true)} valueClass={net < 0 ? 'vn' : ''} />
+          <MetricCard label="Expense ratio" value={income > 0 ? `${Math.round(Math.abs(expenses) / income * 100)}%` : '—'} />
+        </section>}>
+        {(currentGroups, preview) => {
+          const incomeBlocks = sectionBlocks(currentGroups, 'income', rowsByKey);
+          const expenseBlocks = sectionBlocks(currentGroups, 'expense', rowsByKey);
+          const taxBlocks = sectionBlocks(currentGroups, 'tax', rowsByKey);
+          const drillAccount = preview ? undefined : open;
+          return <Statement studio columns={columns} labelHeader="Account" subColumn>
             {!incomeBlocks.length && !expenseBlocks.length && !taxBlocks.length && <div className="xr-note">No income or expenses in this period.</div>}
             {incomeBlocks.length > 0 && (
               <>
                 <Section title="Income" />
-                <Blocks blocks={incomeBlocks} open={open} />
-                <Total label="Total Income" values={totals.income} indent={0} />
+                <Blocks blocks={incomeBlocks} open={drillAccount} />
+                <Total label="Total income" values={totals.income} indent={0} />
               </>
             )}
             {expenseBlocks.length > 0 && (
               <>
                 <Section title="Expenses" />
-                <Blocks blocks={expenseBlocks} open={open} />
-                <Total label="Total Expenses" values={totals.expense} indent={0} />
+                <Blocks blocks={expenseBlocks} open={drillAccount} />
+                <Total label="Total expenses" values={totals.expense} indent={0} />
               </>
             )}
             {taxBlocks.length > 0 ? (
               <>
-                <Total label="Net Profit before Tax" values={totals.beforeTax} indent={0} grand />
-                <Section title="Income Tax" />
-                <Blocks blocks={taxBlocks} open={open} />
-                <Total label="Total Income Tax" values={totals.tax} indent={0} />
-                <Total label="Net Profit after Tax" values={totals.net} indent={0} grand />
+                <Total label="Net profit before tax" values={totals.beforeTax} indent={0} grand />
+                <Section title="Income tax" />
+                <Blocks blocks={taxBlocks} open={drillAccount} />
+                <Total label="Total income tax" values={totals.tax} indent={0} />
+                <Total label="Net profit after tax" values={totals.net} indent={0} grand />
               </>
-            ) : (incomeBlocks.length > 0 || expenseBlocks.length > 0) && <Total label="Net Profit" values={totals.net} indent={0} grand />}
-          </Statement>
-        )}
-      </A4Paper>
-      {drill && <DrillPanel cat={drill.cat} txns={txns} dateFrom={drill.from} dateTo={drill.to} onClose={() => setDrill(null)} />}
-    </div>
+            ) : (incomeBlocks.length > 0 || expenseBlocks.length > 0) && <Total label="Net profit" values={totals.net} indent={0} grand />}
+          </Statement>;
+        }}
+      </ReportWorkspace>
+      {drill && <DrillPanel studio cat={drill.cat} txns={txns} dateFrom={drill.from} dateTo={drill.to} onClose={() => setDrill(null)} />}
+    </>
   );
 }

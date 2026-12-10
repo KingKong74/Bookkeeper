@@ -9,7 +9,7 @@ import { useApp } from '../../context/AppContext';
 export const MonoContext = createContext(false);
 export function useMono() { return useContext(MonoContext); }
 
-export function A4Paper({ title, subtitle, children, wide=false }) {
+export function A4Paper({ title, subtitle, children, wide=false, studio=false }) {
   const { org } = useApp();
   const today = new Date().toLocaleDateString('en-AU', { day:'2-digit', month:'long', year:'numeric' });
   // Reactive dark mode — updates when data-theme changes without page reload
@@ -24,30 +24,31 @@ export function A4Paper({ title, subtitle, children, wide=false }) {
     return () => obs.disconnect();
   }, []);
   return (
-    <div className="a4-paper" style={{ maxWidth: wide ? 1060 : 760, margin: '0 auto', fontFamily: 'var(--font-sans)' }}>
-      <div className="report-rule report-paper-header" style={{ padding: '24px 32px 18px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+    <article className={studio ? "a4-paper report-studio-paper" : "a4-paper"}
+      style={studio ? undefined : { maxWidth: wide ? 1060 : 760, margin: '0 auto', fontFamily: 'var(--font-sans)' }}>
+      <div className="report-rule report-paper-header">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
           {/* Moniqr branding — uses the same icon as sidebar */}
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
               <img
                 src={isDark ? '/icon-dark.png' : '/icon-light.png'}
-                alt="Moniqr"
+                alt=""
                 style={{ width: 20, height: 20, borderRadius: 5, flexShrink: 0 }}
               />
               <span style={{ fontSize: 16, fontWeight: 600, color: 'var(--ink)' }}>Moniqr</span>
             </div>
-            <div style={{ fontSize: 11, color: 'var(--stone)' }}>{org?.name || 'Personal accounts'}</div>
+            <div className="report-paper-org">{org?.name || 'Personal accounts'}</div>
           </div>
-          <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--ink)', letterSpacing: '-0.01em' }}>{title}</div>
-            {subtitle && <div style={{ fontSize: 12, color: 'var(--stone)', marginTop: 3 }}>{subtitle}</div>}
-            <div style={{ fontSize: 11, color: 'var(--stone)', marginTop: 3 }}>Prepared {today}</div>
+          <div className="report-paper-title">
+            <h3>{title}</h3>
+            {subtitle && <div className="report-paper-period">{subtitle}</div>}
+            <div className="report-paper-prepared">Prepared {today}</div>
           </div>
         </div>
       </div>
       <div>{children}</div>
-    </div>
+    </article>
   );
 }
 

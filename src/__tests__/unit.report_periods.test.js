@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildPeriods, columnLabel, presetRanges, presetLabel, addMonths, figure, accountName, normaliseCompare, compareOptions, fyStartOf } from '../views/Reports/reportPeriods';
+import { buildPeriods, columnLabel, presetRanges, presetLabel, addMonths, figure, accountName, normaliseCompare, compareOptions, fyStartOf, balanceDates, statementAmount } from '../views/Reports/reportPeriods';
 
 describe('buildPeriods', () => {
   it('compares a financial year with the years before it', () => {
@@ -82,5 +82,23 @@ describe('Compare with: one unit per range', () => {
   });
   it('steps a quarter back by quarters', () => {
     expect(buildPeriods('2026-01-01', '2026-03-31', 'year-2').map(p => p.from)).toEqual(['2026-01-01', '2025-10-01', '2025-07-01']);
+  });
+});
+
+describe('Studio statement figures and balance sheet snapshots', () => {
+  it('compares with Australian financial year ends and completed quarters', () => {
+    expect(balanceDates('2026-02-10', 'financial-year', 2)).toEqual(['2026-02-10', '2025-06-30', '2024-06-30']);
+    expect(balanceDates('2026-12-02', 'quarter', 2)).toEqual(['2026-12-02', '2026-09-30', '2026-06-30']);
+  });
+
+  it('keeps month-end comparisons through a leap year', () => {
+    expect(balanceDates('2024-03-12', 'month', 4)).toEqual([
+      '2024-03-12', '2024-02-29', '2024-01-31', '2023-12-31', '2023-11-30',
+    ]);
+  });
+
+  it('uses a true minus sign and keeps zero visible', () => {
+    expect(statementAmount(-1200.5, true)).toBe('−$1,200.50');
+    expect(statementAmount(0)).toBe('0.00');
   });
 });

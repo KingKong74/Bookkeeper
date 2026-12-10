@@ -153,3 +153,19 @@ export function accountName(cat, catMap) {
   const parent = cat?.parent_id ? catMap[cat.parent_id] : null;
   return parent ? `${parent.l} - ${cat.l}` : (cat?.l ?? cat?.name ?? '');
 }
+
+/** Snapshot dates preceding the chosen balance sheet date. */
+export function balanceDates(asAt, unit, count) {
+  const [year, month] = parts(asAt);
+  const interval = { month: 1, quarter: 3, 'financial-year': 12 }[unit] ?? 12;
+  const start = interval === 12 ? (month < 6 ? -6 : 6) : Math.floor(month / interval) * interval;
+  const first = addDays(addMonths(iso(year, 0, 1), start, false), -1);
+  return [asAt, ...Array.from({ length: count }, (_, index) => addMonths(first, -interval * index, true))];
+}
+
+const statementNumber = new Intl.NumberFormat('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function statementAmount(value, currency = false) {
+  if (value == null) return '—';
+  return (value <= -0.005 ? '−' : '') + (currency ? '$' : '') + statementNumber.format(Math.abs(value));
+}
