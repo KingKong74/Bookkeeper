@@ -4,7 +4,7 @@ import { LayoutEditor } from './LayoutEditor';
 import { A4Paper } from './reportComponents';
 import { ReportControls } from './ReportTable';
 
-export function ReportWorkspace({ title, subtitle, layout, groups, names, sections, amounts, children, controls, controlsKey, exportable = false, metrics }) {
+export function ReportWorkspace({ title, subtitle, layout, groups, defaultGroups, names, sections, amounts, accountCodes, children, controls, controlsKey, exportable = false, metrics }) {
   const { org } = useApp();
   const [editing, setEditing] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
@@ -13,12 +13,18 @@ export function ReportWorkspace({ title, subtitle, layout, groups, names, sectio
   const [width, setWidth] = useState(42);
   const workspace = useRef(null);
   const report = useRef(null);
+  const editButton = useRef(null);
   const previewId = useId();
   const savedTitle = layout.saved?.title || title;
   const resize = value => setWidth(Math.min(58, Math.max(24, value)));
-  const paper = (currentGroups, currentTitle, preview = false) => (
-    <A4Paper studio title={currentTitle} subtitle={subtitle}>{children(currentGroups, preview)}</A4Paper>
+  const paper = (currentGroups, currentTitle, preview = false, order = layout.saved?.order) => (
+    <A4Paper studio title={currentTitle} subtitle={subtitle}>{children(currentGroups, preview, order)}</A4Paper>
   );
+
+  function closeEditor() {
+    setEditing(false);
+    requestAnimationFrame(() => editButton.current?.focus());
+  }
 
   function exportCsv() {
     const rows = [...report.current.querySelectorAll('[role="row"]')].map(row =>
@@ -38,7 +44,7 @@ export function ReportWorkspace({ title, subtitle, layout, groups, names, sectio
   if (!editing) return <div className="report-studio">
     <ReportControls key={controlsKey} {...controls} onExport={exportable ? exportCsv : undefined} />
     {metrics}
-    <div className="xr-tools"><button type="button" className="xl-btn" onClick={() => {
+    <div className="xr-tools"><button ref={editButton} type="button" className="xl-btn" onClick={() => {
       setDraftTitle(savedTitle);
       setPane('structure');
       setPanel('details');
@@ -48,12 +54,13 @@ export function ReportWorkspace({ title, subtitle, layout, groups, names, sectio
   </div>;
 
   return <div className="report-studio report-layout-mode">
-    <LayoutEditor sections={sections} groups={groups} names={names} amounts={amounts}
-      onSave={async draft => { await layout.save(draft, draftTitle); setEditing(false); }}
-      onReset={async () => { await layout.save(null); setEditing(false); }}
-      onCancel={() => setEditing(false)}
-      onInspect={() => setPanel('details')}
-      workspace={({ structure, actions, details, groups: draft, saving }) => <>
+    <LayoutEditor sections={sections} groups={groups} defaultGroups={defaultGroups} names={names} amounts={amounts}
+      initialOrder={layout.saved?.order} accountCodes={accountCodes}
+      onSave={async (draft, order) => { await layout.save(draft, draftTitle.trim() || savedTitle, order); closeEditor(); }}
+      onReset={() => setPanel('details')}
+      onCancel={closeEditor}
+      onInspect={showPane => { setPanel('details'); if (showPane) setPane('preview'); }}
+      workspace={({ structure, actions, details, groups: draft, order, saving }) => <>
         <div className="report-layout-bar">
           <h2>{title} layout</h2>
           <div className="report-layout-switch" aria-label="Layout view" role="group">
@@ -103,7 +110,7 @@ export function ReportWorkspace({ title, subtitle, layout, groups, names, sectio
               <span className="report-preview-width">{width}%</span>
             </div>
             <div className="report-pane-scroll">
-              {panel === 'preview' ? paper(draft, draftTitle.trim() || title, true) : (
+              {panel === 'preview' ? paper(draft, draftTitle.trim() || savedTitle, true, order) : (
                 <div className="report-layout-details">{details}</div>
               )}
             </div>

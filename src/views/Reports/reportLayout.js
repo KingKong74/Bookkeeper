@@ -2,9 +2,9 @@
  * views/Reports/reportLayout.js
  * Editable report layouts. Accounts sit directly under their section (Income, Expenses, Assets…)
  * unless the owner puts them in a group, which prints with a subtotal (e.g. Motor Vehicle).
- * Everything prints A–Z: ungrouped accounts and groups (by title) interleaved, and the accounts
- * inside each group. Saved per organisation in organisations.settings.reportLayouts =
- * { pl: { groups }, bs: { groups } }, where a group is { id, title, section, keys }. Each section
+ * Ungrouped accounts and groups start A–Z, with optional saved ordering per section. Members
+ * inside a group stay alphabetical. Layouts are saved per organisation in reportLayouts,
+ * where each report stores its groups, title and order. Each section
  * also has a { kind: 'loose' } entry listing the accounts deliberately left ungrouped.
  * Pure: no React.
  */
@@ -124,27 +124,32 @@ export function layoutToSave(groups) {
 }
 
 /**
- * The section's entries A–Z for the editor or the report: ungrouped accounts as { key, name }
+ * The section's entries in saved order or A–Z, for the editor or the report: ungrouped accounts as { key, name }
  * and groups as { group, keys } (their accounts A–Z). `names` maps account key → name; keys
- * without a name are left out. `titleOf` lets the editor sort by a title other than the live one.
+ * without a name are left out. Unordered entries follow the saved entries alphabetically.
  */
-export function sectionEntries(groups, section, names, titleOf = g => g.title) {
+export function sectionEntries(groups, section, names, titleOf = g => g.title, order = []) {
   const sortKeys = keys => keys.filter(k => names.has(k)).sort((a, b) => byName(names.get(a), names.get(b)));
   const entries = [];
   for (const g of groups.filter(g => g.section === section)) {
     if (g.kind === 'loose') entries.push(...sortKeys(g.keys).map(key => ({ key, name: names.get(key) })));
     else entries.push({ group: g, keys: sortKeys(g.keys), name: titleOf(g) });
   }
-  return entries.sort((a, b) => byName(a.name, b.name));
+  const rank = new Map(order.map((key, index) => [key, index]));
+  return entries.sort((a, b) =>
+    (rank.get(entryKey(a)) ?? order.length) - (rank.get(entryKey(b)) ?? order.length) || byName(a.name, b.name));
+
 }
 
 /**
  * Rows to print for a section, A–Z: an ungrouped account as a plain line; a group with figures as
  * a block with a subtotal, or a plain line when it holds one account of the same name.
  */
-export function sectionBlocks(groups, section, rowsByKey) {
+export const entryKey = entry => entry.group ? `group:${entry.group.id}` : `account:${entry.key}`;
+
+export function sectionBlocks(groups, section, rowsByKey, order) {
   const names = new Map([...rowsByKey].map(([key, row]) => [key, row.name]));
-  return sectionEntries(groups, section, names).map(entry => {
+  return sectionEntries(groups, section, names, undefined, order).map(entry => {
     if (!entry.group) return { group: { id: entry.key, title: entry.name }, rows: [rowsByKey.get(entry.key)], plain: true };
     const rows = entry.keys.map(k => rowsByKey.get(k));
     return { group: entry.group, rows, plain: rows.length === 1 && norm(rows[0].name) === norm(entry.group.title) };

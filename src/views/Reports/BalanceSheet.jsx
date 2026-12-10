@@ -104,7 +104,7 @@ export function BalanceSheet({ onNavigate }) {
   return (
     <>
       <ReportWorkspace title="Balance sheet" subtitle={`As at ${longDate(dateTo)}`}
-        layout={layout} groups={groups} names={names} amounts={new Map([...sheet.rowsByKey].map(([key, row]) => [key, row.values[0]]))} sections={BS_SECTIONS}
+        layout={layout} groups={groups} defaultGroups={() => resolveLayout(null, items, BS_SECTIONS)} names={names} amounts={new Map([...sheet.rowsByKey].map(([key, row]) => [key, row.values[0]]))} sections={BS_SECTIONS} accountCodes={new Map((cats || []).map(cat => [`cat:${cat.id}`, cat.code]))}
         controlsKey={`${dateFrom}|${dateTo}`} exportable
         controls={{ balance: { ...comparison, onChange: setComparison }, more: [
           { id: 'codes', label: 'Show account codes', checked: codes, onChange: setCodes },
@@ -117,8 +117,8 @@ export function BalanceSheet({ onNavigate }) {
           <MetricCard label="Liabilities to assets" value={sheet.totals.asset[0]
             ? percentage.format(sheet.totals.liability[0] / sheet.totals.asset[0]) : '—'} />
         </section>}>
-        {(currentGroups, preview) => {
-          const blocks = section => sectionBlocks(currentGroups, section, sheet.rowsByKey);
+        {(currentGroups, preview, order) => {
+          const blocks = section => sectionBlocks(currentGroups, section, sheet.rowsByKey, order?.[section]);
           const drillAccount = preview ? undefined : open;
           return <>
             <Statement studio columns={columns} labelHeader="Account" subColumn>

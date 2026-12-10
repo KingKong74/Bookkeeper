@@ -61,6 +61,15 @@ describe('saved layout', () => {
       { id: 'a', title: 'A', section: 'income', keys: ['x'] },
     ] });
   });
+  it('applies saved row order to the editor and statement, with new accounts falling back to A–Z', () => {
+    const groups = resolveLayout(saved, plItems(cats), PL_SECTIONS);
+    const order = ['group:mv', 'account:removed'];
+    const rows = new Map(['elec', 'gym', 'net'].map(key => [key, { name: plNames.get(key) }]));
+    expect(sectionEntries(groups, 'expense', plNames, undefined, order).map(entry => entry.name))
+      .toEqual(['Motor Vehicle', 'Gym & Fitness']);
+    expect(sectionBlocks(groups, 'expense', rows, order).map(block => block.group.title))
+      .toEqual(['Motor Vehicle', 'Gym & Fitness']);
+  });
   it('prints A–Z: plain lines for ungrouped accounts, subtotalled groups, a lone same-named account plain', () => {
     const groups = [
       { id: 'loose-expense', kind: 'loose', section: 'expense', keys: ['net', 'zzz'] },

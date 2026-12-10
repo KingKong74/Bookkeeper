@@ -74,7 +74,7 @@ export function ProfitAndLoss() {
   return (
     <>
       <ReportWorkspace title="Profit and loss" subtitle={`For the period ${rangeText(dateFrom, dateTo)}`}
-        layout={layout} groups={groups} names={names} amounts={new Map([...rowsByKey].map(([key, row]) => [key, row.values[0]]))} sections={PL_SECTIONS}
+        layout={layout} groups={groups} defaultGroups={() => resolveLayout(null, items, PL_SECTIONS)} names={names} amounts={new Map([...rowsByKey].map(([key, row]) => [key, row.values[0]]))} sections={PL_SECTIONS} accountCodes={new Map((cats || []).map(cat => [cat.id, cat.code]))}
         controlsKey={`${dateFrom}|${dateTo}|${compare}`}
         controls={{ compare, onCompare: setCompare, more: [
           { id: 'codes', label: 'Show account codes', checked: codes, onChange: setCodes },
@@ -85,12 +85,12 @@ export function ProfitAndLoss() {
           <MetricCard label={hasTax ? 'Net profit after tax' : 'Net profit / (loss)'} value={statementAmount(net, true)} valueClass={net < 0 ? 'vn' : ''} />
           <MetricCard label="Expense ratio" value={income > 0 ? `${Math.round(Math.abs(expenses) / income * 100)}%` : '—'} />
         </section>}>
-        {(currentGroups, preview) => {
-          const incomeBlocks = sectionBlocks(currentGroups, 'income', rowsByKey);
-          const expenseBlocks = sectionBlocks(currentGroups, 'expense', rowsByKey);
-          const taxBlocks = sectionBlocks(currentGroups, 'tax', rowsByKey);
+        {(currentGroups, preview, order) => {
+          const incomeBlocks = sectionBlocks(currentGroups, 'income', rowsByKey, order?.income);
+          const expenseBlocks = sectionBlocks(currentGroups, 'expense', rowsByKey, order?.expense);
+          const taxBlocks = sectionBlocks(currentGroups, 'tax', rowsByKey, order?.tax);
           const drillAccount = preview ? undefined : open;
-          return <Statement studio columns={columns} labelHeader="Account" subColumn>
+          return <Statement studio columns={columns} labelHeader="Account">
             {!incomeBlocks.length && !expenseBlocks.length && !taxBlocks.length && <div className="xr-note">No income or expenses in this period.</div>}
             {incomeBlocks.length > 0 && (
               <>

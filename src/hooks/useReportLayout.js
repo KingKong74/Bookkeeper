@@ -9,9 +9,9 @@ import { layoutToSave } from '../views/Reports/reportLayout';
 export function useReportLayout(kind) {
   const { org, orgSettings, setOrgSettings } = useApp();
   const saved = orgSettings?.reportLayouts?.[kind] ?? null;
-  async function save(groups, title) {
+  async function save(groups, title, order) {
     const settings = await changeOrgSetting(org.id, 'reportLayouts', current => ({
-      ...current, [kind]: groups ? { ...layoutToSave(groups), ...(title?.trim() && { title: title.trim() }) } : null,
+      ...current, [kind]: groups ? { ...layoutToSave(groups), order, ...(title?.trim() && { title: title.trim() }) } : null,
     }));
     setOrgSettings(previous => ({ ...previous, ...settings }));
   }
