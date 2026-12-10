@@ -80,7 +80,7 @@ export function ChartOfAccounts() {
 
       {cats.length===0&&<div className="card" style={{ textAlign:'center', padding:40 }}><p style={{ fontWeight:500, marginBottom:8 }}>No accounts yet</p><button className="btn btn-a" onClick={()=>setShowSeedModal(true)}>Seed chart of accounts</button></div>}
 
-      {drillCat&&<COADrillPanel cat={drillCat} txns={txns} setTxns={coa.setTxns} cats={cats} dateFrom={dateFrom} dateTo={dateTo} onClose={()=>setDrillCat(null)} onEdit={()=>{openEdit(drillCat);setDrillCat(null);}} toast={toast}/>}
+      {drillCat&&<COADrillPanel cat={drillCat} txns={txns} setTxns={coa.setTxns} moveTransactions={coa.moveTransactions} cats={cats} dateFrom={dateFrom} dateTo={dateTo} onClose={()=>setDrillCat(null)} onEdit={()=>{openEdit(drillCat);setDrillCat(null);}} toast={toast}/>}
       {showSeedModal&&<SeedModal onClose={()=>setShowSeedModal(false)} onSeed={handleSeed} saving={saving}/>}
       {showMasterCOA&&<MasterCOABrowser masterCOA={masterCOA} cats={cats} onClose={()=>setShowMasterCOA(false)} onImport={handleImport} importing={importing}/>}
       <DeactivateModal target={deleteTarget} onClose={()=>setDeleteTarget(null)} onConfirm={handleDeactivate} saving={deleteSaving}/>

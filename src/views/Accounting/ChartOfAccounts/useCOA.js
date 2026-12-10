@@ -9,7 +9,7 @@ import {
   importFromMasterCOA, createCategoryWithCode, createReversalForCategory,
   reactivateCategory, updateTransaction,
 } from '../../../lib/supabase';
-import { postCategoryJournal } from '../../../services/journalService';
+import { fetchJournals, postCategoryJournal } from '../../../services/journalService';
 import { filterByDateRange } from '../../../utils/helpers';
 import { TYPE_RANGES, TYPE_LABELS } from './coaData';
 
@@ -18,7 +18,7 @@ export function normaliseCat(c) {
 }
 
 export function useCOA() {
-  const { cats, setCats, txns, setTxns, accounts, org, toast, dateFrom, dateTo, PALETTE, masterCOA } = useApp();
+  const { cats, setCats, txns, setTxns, setJournals, accounts, org, toast, dateFrom, dateTo, PALETTE, masterCOA } = useApp();
   const dragCatRef = useRef(null);
 
   const catBalances = useMemo(() => {
@@ -36,6 +36,30 @@ export function useCOA() {
     });
     return map;
   }, [accounts, txns]);
+
+  /** The reports are built from the journals, so reload them after anything here posts or reverses lines. */
+  function refreshJournals() {
+    return fetchJournals(org.id).then(setJournals).catch(e => toast('Could not refresh reports: ' + e.message));
+  }
+
+  /** Move transactions to another account and repost their journal lines there. Returns true if all moved. */
+  async function moveTransactions(ids, categoryId) {
+    const target = (cats || []).find(c => c.id === categoryId);
+    const moving = (txns || []).filter(t => ids.includes(t.id));
+    if (!target || !moving.length) return false;
+    let failed = 0;
+    for (let i = 0; i < moving.length; i += 5) {
+      const results = await Promise.allSettled(moving.slice(i, i + 5).map(async t => {
+        await updateTransaction(t.id, { category_id: categoryId });
+        setTxns(prev => (prev || []).map(x => x.id === t.id ? { ...x, cat: categoryId, category_id: categoryId } : x));
+        await postCategoryJournal(org.id, t, target, (accounts || []).find(a => a.id === t.account_id) ?? null);
+      }));
+      failed += results.filter(r => r.status === 'rejected').length;
+    }
+    await refreshJournals();
+    if (failed) toast(`${failed} of ${moving.length} transactions could not be fully moved. Try again.`);
+    return failed === 0;
+  }
 
   function suggestCode(type, label) {
     const [lo, hi] = TYPE_RANGES[type] || [800, 998];
@@ -109,6 +133,7 @@ export function useCOA() {
             setTxns(prev => (prev || []).map(t => t.cat === form.parent_id ? { ...t, cat: created.id, category_id: created.id } : t));
             const nc = normaliseCat(created);
             await Promise.all(parentTxns.map(t => { const acct = t.account_id ? (accounts || []).find(a => a.id === t.account_id) : null; return postCategoryJournal(org.id, t, nc, acct).catch(() => {}); }));
+            refreshJournals();
             toast(`Account created. ${parentTxns.length} transaction${parentTxns.length > 1 ? 's' : ''} moved.`);
           } else { toast('Account created.'); }
         } else { toast('Account created.'); }
@@ -150,6 +175,7 @@ export function useCOA() {
       }
       await Promise.all(toDeactivate.map(id => deactivateCategory(id)));
       await Promise.all(toDeactivate.map(id => createReversalForCategory(org.id, id).catch(() => {})));
+      refreshJournals();
       setCats(prev => prev.map(c => toDeactivate.includes(c.id) ? { ...c, is_active: false } : c));
       const sub = childIds.length > 0 ? ` + ${childIds.length} sub-account${childIds.length > 1 ? 's' : ''}` : '';
       toast(`Account${sub} set to inactive.${linked.length > 0 ? ` ${linked.length} transaction${linked.length > 1 ? 's' : ''} unassigned.` : ''}`);
@@ -169,6 +195,8 @@ export function useCOA() {
       await deleteCategory(cat.id);
       const allIds = [cat.id, ...children.map(c => c.id)];
       setCats(prev => prev.filter(c => !allIds.includes(c.id)));
+      setTxns(prev => (prev || []).map(t => allIds.includes(t.cat) ? { ...t, cat: null, category_id: null } : t));
+      refreshJournals();
       toast(`"${cat.l}"${children.length > 0 ? ` and ${children.length} sub-account${children.length > 1 ? 's' : ''}` : ''} permanently deleted.`);
       return true;
     } catch (e) { toast('Error: ' + e.message); return false; }
@@ -200,5 +228,5 @@ export function useCOA() {
     } catch (e) { toast('Error: ' + e.message); return false; }
   }
 
-  return { cats, setCats, txns, setTxns, accounts, org, toast, PALETTE, masterCOA, catBalances, bankBalances, dateFrom, dateTo, suggestCode, onCatDragStart, onCatDragEnd, onCatDrop, saveAccount, deactivateAccount, reactivateAccount, hardDeleteAccount, seedAccounts, importFromMaster };
+  return { cats, setCats, txns, setTxns, accounts, org, toast, PALETTE, masterCOA, catBalances, bankBalances, dateFrom, dateTo, suggestCode, onCatDragStart, onCatDragEnd, onCatDrop, saveAccount, deactivateAccount, reactivateAccount, hardDeleteAccount, seedAccounts, importFromMaster, moveTransactions };
 }

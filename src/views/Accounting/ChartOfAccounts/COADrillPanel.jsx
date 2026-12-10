@@ -10,7 +10,7 @@ import { filterByDateRange, fmt } from '../../../utils/helpers';
 const CAT_TYPE_ORDER  = ['asset','liability','equity','income','expense'];
 const CAT_TYPE_LABELS = { asset:'Assets', liability:'Liabilities', equity:'Equity', income:'Revenue', expense:'Expenses' };
 
-export function COADrillPanel({ cat, txns, setTxns, cats, dateFrom, dateTo, onClose, onEdit, toast }) {
+export function COADrillPanel({ cat, txns, setTxns, moveTransactions, cats, dateFrom, dateTo, onClose, onEdit, toast }) {
   const catTxns = filterByDateRange(txns, dateFrom, dateTo)
     .filter(t => t.cat === cat.id)
     .sort((a, b) => b.date.localeCompare(a.date));
@@ -22,6 +22,7 @@ export function COADrillPanel({ cat, txns, setTxns, cats, dateFrom, dateTo, onCl
   const [editCat,  setEditCat]  = useState('');
   const [selected, setSelected] = useState(new Set());
   const [bulkCat,  setBulkCat]  = useState('');
+  const [moving,   setMoving]   = useState(false);
 
   function toggleSelect(id) { setSelected(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; }); }
   function selectAll() { setSelected(new Set(catTxns.map(t => t.id))); }
@@ -30,19 +31,25 @@ export function COADrillPanel({ cat, txns, setTxns, cats, dateFrom, dateTo, onCl
   async function bulkRecategorise() {
     if (!bulkCat || selected.size === 0) return;
     const ids = [...selected];
-    await Promise.all(ids.map(id => updateTransaction(id, { category_id: bulkCat })));
-    if (setTxns) setTxns(prev => prev.map(t => selected.has(t.id) ? { ...t, cat: bulkCat, category_id: bulkCat } : t));
+    setMoving(true);
+    const ok = await moveTransactions(ids, bulkCat);
+    setMoving(false);
+    if (!ok) return;
     toast(`${ids.length} transactions re-categorised.`);
     clearSel(); setBulkCat('');
   }
 
   async function saveEdit(txn) {
-    const updates = { description: editDesc, note: editNote || null };
-    if (editCat && editCat !== txn.cat) updates.category_id = editCat;
-    await updateTransaction(txn.id, updates);
-    if (setTxns) setTxns(prev => prev.map(t => t.id === txn.id ? { ...t, desc: editDesc, description: editDesc, note: editNote || null, cat: editCat || t.cat, category_id: editCat || t.cat } : t));
-    toast(editCat && editCat !== txn.cat ? 'Transaction re-categorised.' : 'Transaction updated.');
-    setEditId(null);
+    const moved = editCat && editCat !== txn.cat;
+    setMoving(true);
+    try {
+      await updateTransaction(txn.id, { description: editDesc, note: editNote || null });
+      setTxns(prev => prev.map(t => t.id === txn.id ? { ...t, desc: editDesc, description: editDesc, note: editNote || null } : t));
+      if (moved && !await moveTransactions([txn.id], editCat)) return;
+      toast(moved ? 'Transaction re-categorised.' : 'Transaction updated.');
+      setEditId(null);
+    } catch (e) { toast('Error: ' + e.message); }
+    finally { setMoving(false); }
   }
 
   const destinations = CAT_TYPE_ORDER.flatMap(type => (cats || [])
@@ -87,7 +94,7 @@ export function COADrillPanel({ cat, txns, setTxns, cats, dateFrom, dateTo, onCl
               <SearchSelect inline label="Move to account" value={bulkCat} onChange={setBulkCat}
                 options={destinations} placeholder="Search by account name or code…" emptyLabel="Move to account…"
                 style={{ flex:1, minWidth:140 }} />
-              <button className="btn btn-a btn-sm" onClick={bulkRecategorise} disabled={!bulkCat}>Move {selected.size}</button>
+              <button className="btn btn-a btn-sm" onClick={bulkRecategorise} disabled={!bulkCat || moving}>{moving ? 'Moving…' : `Move ${selected.size}`}</button>
               <button className="btn btn-sm" onClick={clearSel}>Clear</button>
             </>
           )}
@@ -111,7 +118,7 @@ export function COADrillPanel({ cat, txns, setTxns, cats, dateFrom, dateTo, onCl
                       emptyLabel={`Keep current (${cat.l})`} />
                   </div>
                   <div style={{ display:'flex', gap:6 }}>
-                    <button className="btn btn-a btn-sm" onClick={() => saveEdit(t)}>Save</button>
+                    <button className="btn btn-a btn-sm" onClick={() => saveEdit(t)} disabled={moving}>{moving ? 'Saving…' : 'Save'}</button>
                     <button className="btn btn-sm" onClick={() => setEditId(null)}>Cancel</button>
                   </div>
                 </div>
