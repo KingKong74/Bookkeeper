@@ -5,10 +5,10 @@ import { fmt } from '../../../utils/helpers';
 import { transferMatches } from '../../../utils/transferMatches';
 import { shortDate } from './transactionHelpers';
 
-export function TransferMatches({ initialId, onClose }) {
+export function TransferMatches({ initialId, startMatched = false, onClose }) {
   const { txns, accounts, catMap, org, refreshData } = useApp();
   const dialog = useRef(null);
-  const [matched, setMatched] = useState(Boolean(initialId));
+  const [matched, setMatched] = useState(startMatched || Boolean(initialId));
   const [profitOnly, setProfitOnly] = useState(false);
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState('');

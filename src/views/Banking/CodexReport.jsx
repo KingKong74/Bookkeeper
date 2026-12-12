@@ -11,6 +11,8 @@ import { useApp } from '../../context/AppContext';
 import { fmt } from '../../utils/helpers';
 import { buildCodexReport, reportSince, FLAG_LABELS, CONFIDENT } from '../../utils/codexReport';
 import { RuleBuilderModal } from '../../components/RuleBuilderModal';
+import { TransferMatches } from './Transactions/TransferMatches';
+import { transferMatches } from '../../utils/transferMatches';
 import { SimilarFlags } from './SimilarFlags';
 import { similarFlagged } from '../../utils/similarFlags';
 import { suggestAccountCode, codeTaken } from '../../utils/accountCodes';
@@ -436,7 +438,9 @@ function RuleProposalDialog({ p, r, catMap, options, txns, busy, run, onClose, o
 }
 
 export function CodexReport({ report: r }) {
-  const { cats, setCats, catMap, txns, rules, setRules, org, orgSettings, toast } = useApp();
+  const { cats, setCats, catMap, txns, accounts, rules, setRules, org, orgSettings, toast } = useApp();
+  const [transferView, setTransferView] = useState(null);
+  const pairs = useMemo(() => transferMatches(txns, accounts), [txns, accounts]);
   const [fixing, setFixing] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
   const closeConfirmation = useCallback(() => setConfirmation(null), []);
@@ -604,6 +608,22 @@ export function CodexReport({ report: r }) {
           </>
         )}
       </section>
+
+      {(pairs.matched.length > 0 || pairs.possible.length > 0 || transferView) && (
+        <section className="card acr-sec">
+          <div className="acr-sec-h">
+            <h3>Transfers</h3>
+            <span className="acr-note">All dates · Each matched pair stays out of income and expenses.</span>
+            <button className="acr-btn acr-btn-sm acr-right" onClick={() => setTransferView('matched')}>
+              {pairs.matched.length} matched
+            </button>
+            <button className="acr-btn acr-btn-sm" onClick={() => setTransferView('possible')}>
+              Review {pairs.possible.length} possible
+            </button>
+          </div>
+          {transferView && <TransferMatches startMatched={transferView === 'matched'} onClose={() => setTransferView(null)} />}
+        </section>
+      )}
 
       <div className="acr-grid">
         <div className="acr-main">

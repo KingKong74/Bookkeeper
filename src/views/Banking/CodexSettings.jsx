@@ -11,7 +11,7 @@ import { useApp } from '../../context/AppContext';
 import { supabase, updateOrgSetting } from '../../lib/supabase';
 
 const RUN_LIMIT = 48;
-const DEFAULTS = { enabled: false, autoApply: true, instructions: '', facts: [], minConfidence: 0, proposeRules: true, quality: 'fast' };
+const DEFAULTS = { enabled: false, autoApply: true, matchTransfers: false, instructions: '', facts: [], minConfidence: 0, proposeRules: true, quality: 'fast' };
 const QUALITY = [
   ['fast', 'Fast', 'Light reasoning. Right for most bank feeds.'],
   ['balanced', 'Balanced', 'Thinks more. Slower, for trickier books.'],
@@ -262,6 +262,10 @@ export function CodexSettings({ onNavigate, rows = [], onRemember }) {
               <li>
                 <div><b>Saved rules</b><span>{(rules || []).length} rule{(rules || []).length === 1 ? '' : 's'}, applied before Codex looks</span></div>
                 <button type="button" className="cxa-btn cxa-btn-sm" onClick={() => onNavigate('rules')}>Manage</button>
+              </li>
+              <li>
+                <div><b>Match transfers</b><span>During automatic allocation, link same-day bank transfers with matching references and recurring card repayments between your accounts. Unmatched pairs stay separate.</span></div>
+                <Switch checked={draft.matchTransfers} onChange={matchTransfers => set({ matchTransfers })} label="Match transfers automatically" />
               </li>
               <li>
                 <div><b>Past allocations</b><span>How you allocated the same description before</span></div>
