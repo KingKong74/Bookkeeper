@@ -192,7 +192,7 @@ export function useCodexReport() {
     if (moved.size < list.length) throw new Error(`${list.length - moved.size} could not be moved.`);
   };
 
-  const dismiss = async (ids, changes) => {
+  const updateRows = async (ids, changes) => {
     for (const part of chunks(ids)) {
       const { error } = await supabase.from('codex_allocations').update(changes)
         .eq('org_id', org.id).in('id', part);
@@ -200,8 +200,8 @@ export function useCodexReport() {
       patch(part, row => ({ ...row, ...changes }));
     }
   };
-  const dismissFlags = ids => dismiss(ids, { flag_dismissed: true });
-  const dismissProposal = ids => dismiss(ids, { proposal: null });
+  const dismissFlags = ids => updateRows(ids, { flag_dismissed: true });
+  const dismissProposal = ids => updateRows(ids, { rule_dismissed: true });
 
   /** Change a proposed rule's keyword or category. Matching another proposal merges the two. */
   const editProposal = async (rowIds, { keyword, categoryId, note = null }) => {
@@ -226,7 +226,7 @@ export function useCodexReport() {
       ...created, catId: created.category_id ?? '', payee: created.payee_name ?? '', keyword: created.keyword ?? '',
       amtExact: '', amtMin: '', amtMax: '', direction: created.direction ?? '',
     }]);
-    await dismissProposal(proposal.rowIds);
+    await updateRows(proposal.rowIds, { proposal: null });
     return created;
   };
 
@@ -237,13 +237,13 @@ export function useCodexReport() {
     return category;
   };
 
-  const dismissAccountProposal = ids => dismiss(ids, { account_proposal: null });
+  const dismissAccountProposal = ids => updateRows(ids, { account_dismissed: true });
 
   /** Create the account Codex suggested and move its transactions there. */
   const acceptAccountProposal = async proposal => {
     const category = await createAccount(proposal);
     await moveRows(proposal.rows, category);
-    await dismissAccountProposal(proposal.rowIds);
+    await updateRows(proposal.rowIds, { account_proposal: null });
     return category;
   };
 
@@ -261,7 +261,7 @@ export function useCodexReport() {
   /** Move a suggestion's transactions to an account that already exists instead. */
   const moveProposalTo = async (proposal, category) => {
     await moveRows(proposal.rows, category);
-    await dismissAccountProposal(proposal.rowIds);
+    await updateRows(proposal.rowIds, { account_proposal: null });
   };
 
   /** Codex learns from corrections; "Forget" takes one out of what it is shown. */

@@ -93,7 +93,7 @@ export function buildCodexReport({ rows = [], cats = [], txns = [], rules = [], 
   const whereItWent = [...spend.values()].filter(entry => entry.total > 0.005).sort((a, b) => b.total - a.total);
 
   // Accuracy: of the last 30 days' applied categories, how many are still where Codex put them.
-  const recent = rows.filter(row => (!row.flag_dismissed || row.corrected_to) && row.category_id && time(row.allocated_at) > now - 30 * DAY);
+  const recent = rows.filter(row => row.category_id && time(row.allocated_at) > now - 30 * DAY);
   const kept = recent.filter(row => !row.corrected_to).length;
   const accuracy = recent.length ? { pct: (kept / recent.length) * 100, kept, total: recent.length } : null;
 
@@ -102,7 +102,7 @@ export function buildCodexReport({ rows = [], cats = [], txns = [], rules = [], 
   const proposals = new Map();
   for (const row of rows) {
     const proposal = row.proposal;
-    if (!proposal?.keyword || !catById.has(proposal.category_id)) continue;
+    if (row.rule_dismissed || !proposal?.keyword || !catById.has(proposal.category_id)) continue;
     const keyword = lower(proposal.keyword);
     if (ruleKeywords.has(keyword)) continue;
     const key = `${keyword}|${proposal.category_id}`;
@@ -130,7 +130,7 @@ export function buildCodexReport({ rows = [], cats = [], txns = [], rules = [], 
   const accounts = new Map();
   for (const row of rows) {
     const proposal = row.account_proposal;
-    if (!proposal?.label || !proposal.type || existing.has(lower(proposal.label).trim())) continue;
+    if (row.account_dismissed || !proposal?.label || !proposal.type || existing.has(lower(proposal.label).trim())) continue;
     const key = `${lower(proposal.label).trim()}|${proposal.type}`;
     if (!accounts.has(key)) accounts.set(key, { key, label: proposal.label, type: proposal.type, note: '', rows: [], rowIds: [], total: 0 });
     const entry = accounts.get(key);

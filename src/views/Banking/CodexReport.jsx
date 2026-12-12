@@ -61,8 +61,9 @@ const TYPES = [['expense', 'Expense'], ['income', 'Income'], ['asset', 'Asset'],
  */
 function Reallocate({ row, options, onSave, onSaveNew, onCancel }) {
   const [value, setValue] = useState(row.transactions.category_id || '');
-  const [name, setName] = useState(row.account_proposal?.label || '');
-  const [type, setType] = useState(row.account_proposal?.type || (Number(row.transactions.amount) > 0 ? 'income' : 'expense'));
+  const suggestion = row.account_dismissed ? null : row.account_proposal;
+  const [name, setName] = useState(suggestion?.label || '');
+  const [type, setType] = useState(suggestion?.type || (Number(row.transactions.amount) > 0 ? 'income' : 'expense'));
   const [saving, setSaving] = useState(false);
   const making = value === NEW;
   const taken = making && options.some(group => group.cats.some(c => c.l.trim().toLowerCase() === name.trim().toLowerCase()));
@@ -111,7 +112,7 @@ function Desc({ row, children }) {
     <div className="acr-desc">
       <div className="acr-desc-top"><b title={row.transactions.description}>{row.transactions.description}</b>{children}</div>
       {row.reason && <div className="acr-why">{row.reason}</div>}
-      {row.account_proposal?.label && !row.corrected_to && (
+      {!row.account_dismissed && row.account_proposal?.label && !row.corrected_to && (
         <div className="acr-why acr-why-acct">Suggests a new account: <b>{row.account_proposal.label}</b></div>
       )}
     </div>
@@ -143,7 +144,7 @@ function Popout({ id, title, sub, fields, footer, onSubmit, onClose, children })
             </div>
             <button type="button" className="acr-btn acr-btn-ghost" aria-label="Close" onClick={onClose}>✕</button>
           </div>
-          <div className="acr-pop-fixed">{fields}</div>
+          {fields && <div className="acr-pop-fixed">{fields}</div>}
           <div className="acr-pop-body">{children}</div>
           <div className="modal-foot acr-pop-foot">{footer}</div>
         </form>
@@ -437,6 +438,8 @@ function RuleProposalDialog({ p, r, catMap, options, txns, busy, run, onClose, o
 export function CodexReport({ report: r }) {
   const { cats, setCats, catMap, txns, rules, setRules, org, orgSettings, toast } = useApp();
   const [fixing, setFixing] = useState(null);
+  const [confirmation, setConfirmation] = useState(null);
+  const closeConfirmation = useCallback(() => setConfirmation(null), []);
   const [busy, setBusy] = useState('');
   const [openGroups, setOpenGroups] = useState(() => new Set());
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -515,11 +518,9 @@ export function CodexReport({ report: r }) {
     const count = plural(items.length, label);
     return (
       <button className="acr-btn acr-btn-sm" disabled={Boolean(busy)} aria-label={`Dismiss all ${count}`}
-        onClick={() => {
-          if (window.confirm(`Dismiss all ${count}? ${explanation}`)) {
-            run(key, () => dismiss(items.flatMap(item => item.rowIds ?? [item.id])), `Dismissed ${count}.`);
-          }
-        }}>{busy === key ? 'Dismissing…' : 'Dismiss all'}</button>
+        onClick={() => setConfirmation({
+          key, count, explanation, dismiss, ids: items.flatMap(item => item.rowIds ?? [item.id]),
+        })}>{busy === key ? 'Dismissing…' : 'Dismiss all'}</button>
     );
   }
 
@@ -539,7 +540,7 @@ export function CodexReport({ report: r }) {
             {row.transactions.category_id ? 'Wrong?' : 'Allocate…'}
           </button>
           <button className="acr-btn acr-btn-ghost" disabled={Boolean(busy)}
-            title="Leave the transaction unchanged and exclude this guess from future examples"
+            title="Clear this flag without approving the category"
             onClick={() => run(`dismiss:${row.id}`, () => r.dismissFlags([row.id]), 'Flag dismissed without approval.')}>Dismiss</button>
         </div>
         {fixing === row.id && <Reallocate row={row} options={options} onSave={save} onSaveNew={saveNew} onCancel={() => setFixing(null)} />}
@@ -549,6 +550,24 @@ export function CodexReport({ report: r }) {
 
   return (
     <div className="acr">
+      {confirmation && (
+        <Popout id="acr-confirm-dismiss" title={`Dismiss all ${confirmation.count}?`}
+          onClose={closeConfirmation}
+          onSubmit={() => {
+            if (busy) return;
+            const { key, count, dismiss, ids } = confirmation;
+            closeConfirmation();
+            run(key, () => dismiss(ids), `Dismissed ${count}.`);
+          }}
+          footer={(
+            <>
+              <button type="button" className="acr-btn" onClick={closeConfirmation}>Cancel</button>
+              <button type="submit" className="acr-btn acr-btn-primary" disabled={Boolean(busy)}>Dismiss all</button>
+            </>
+          )}>
+          <div>{confirmation.explanation} This only clears the review list. It won’t change how Codex makes suggestions.</div>
+        </Popout>
+      )}
       {/* ── Summary ── */}
       <section className="card acr-head">
         <div className="acr-head-top">
@@ -592,9 +611,9 @@ export function CodexReport({ report: r }) {
           {report.flagged.length > 0 && (
             <section className="card acr-sec">
               <div className="acr-sec-h">
-                <h3>Flagged</h3><span className="acr-note">Dismiss to leave the transaction unchanged without teaching Codex.</span>
+                <h3>Flagged</h3><span className="acr-note">Dismiss clears the flag without approving the category.</span>
                 <span className="acr-right">{report.flagged.length} open</span>
-                {dismissAll(report.flagged, 'flag', r.dismissFlags, 'Transactions stay unchanged. Codex will skip these guesses in future examples.')}
+                {dismissAll(report.flagged, 'flag', r.dismissFlags, 'Transactions and categories stay unchanged.')}
               </div>
               <SimilarFlags prompt={similar} flagged={report.flagged} catMap={catMap} busy={busy} onClose={() => setSimilar(null)}
                 onConfirm={async ids => { if (await run('similar', () => r.markReviewed(ids), `Marked ${ids.length} more as right.`)) setSimilar(null); }} />
