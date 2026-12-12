@@ -69,7 +69,7 @@ export function TransactionRow({
           acceptingSuggestion={acceptingSuggestions}
           onRuleFeedback={pending?.codexReview && (pending.codexReview.rule_note || codexReviewFlag(pending.codexReview)) ? openRuleFeedback : undefined}
         />}
-        {suggestedTransfer && <button className="tx-transfer-suggestion" onClick={() => onTransfer(t.id)}>Suggested transfer ›</button>}
+        {suggestedTransfer && <button className="tx-transfer-suggestion" onClick={() => onTransfer(t.id)}>Match found · Review transfer ›</button>}
       </td>
       {accountTab === null && (
         <td title={acct?.name || 'Not linked to a bank account'}>

@@ -34,7 +34,7 @@ export function TransferPair({ pair, transfers, onResult }) {
         <div>
           {!matched && <button className="tx-btn tx-btn--sm" disabled={!!busy} onClick={() => act(true)}>Dismiss</button>}
           <button className="tx-btn tx-btn--sm tx-btn--primary" disabled={!!busy} onClick={() => act(false)}>
-            {busy === pair.id ? 'Saving…' : matched ? 'Unmatch' : 'Accept'}
+            {busy === pair.id ? 'Saving…' : matched ? 'Unmatch' : 'Allocate both'}
           </button>
         </div>
       </div>
@@ -63,12 +63,12 @@ export function TransferMatches({ transfers, initialId, onClose }) {
     <dialog ref={dialog} className="transfer-dialog" aria-labelledby="transfer-title"
       onCancel={e => { e.preventDefault(); if (!transfers.busy) onClose(); }}>
       <div className="modal-head">
-        <h3 id="transfer-title">{matched ? 'Matched transfers' : 'Transfer suggestions'}</h3>
+        <h3 id="transfer-title">{matched ? 'Matched transfers' : 'Review transfer matches'}</h3>
         <button className="btn-ghost" aria-label="Close" disabled={!!transfers.busy} onClick={onClose}>×</button>
       </div>
       <div className="transfer-tools">
         <p>{matched ? 'Unmatch to restore both original allocations and journal entries.' :
-          'Accept only transfers between your own accounts. Dismiss leaves both entries unchanged.'}</p>
+          'Allocate both entries to Internal transfers only if the money moved between your own accounts. Dismiss leaves both unchanged.'}</p>
         {!initialId && <div><input type="search" aria-label="Search transfers" placeholder="Account, description or amount" value={search} onChange={e => setSearch(e.target.value)} /></div>}
         {message && <p role="status">{message}</p>}
       </div>

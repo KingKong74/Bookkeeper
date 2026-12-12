@@ -48,7 +48,7 @@ export function useTransferReview() {
       else await setTransferMatch(orgId, out, into);
       if (dismiss || out.transfer_id) hide([id]);
       if (!dismiss && !await refreshData()) return 'Saved. Reload to see the updated transactions.';
-      return dismiss ? 'Suggestion dismissed.' : out.transfer_id ? 'Original allocations restored.' : 'Transfer matched.';
+      return dismiss ? 'Suggestion dismissed.' : out.transfer_id ? 'Original allocations restored.' : 'Both entries allocated to Internal transfers.';
     } catch (error) {
       if (!dismiss) await refreshData();
       return error.message;

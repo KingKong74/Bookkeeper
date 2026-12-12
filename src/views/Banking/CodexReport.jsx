@@ -614,7 +614,7 @@ export function CodexReport({ report: r }) {
       {(pairs.matched.length > 0 || pairs.possible.length > 0 || transferView) && (
         <section className="card acr-sec">
           <div className="acr-sec-h">
-            <h3>Transfer suggestions</h3>
+            <h3>Possible transfer matches</h3>
             <span className="acr-note">{pairs.possible.length} open · Equal amounts within three days</span>
             {!!pairs.matched.length && <button className="acr-btn acr-btn-sm acr-right" onClick={() => setTransferView('matched')}>
               View {pairs.matched.length} matched
@@ -623,7 +623,7 @@ export function CodexReport({ report: r }) {
           </div>
           {pairs.possible.length > 0 && <>
             <div className="transfer-tools">
-              <p>Accept a pair to exclude both entries from income and expenses. Dismiss leaves both entries unchanged.</p>
+              <p>Allocate both entries to Internal transfers to exclude them from income and expenses. Dismiss leaves both entries unchanged.</p>
               <label><input type="checkbox" checked={profitOnly} onChange={e => { setProfitOnly(e.target.checked); setTransferPage(0); }} />
                 Only pairs affecting income or expenses ({profitPairs.length})</label>
             </div>
