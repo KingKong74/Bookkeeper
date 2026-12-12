@@ -333,7 +333,8 @@ div:hover > .inline-clear-btn { opacity: 0.5 !important; }
 .transfer-tools div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .transfer-tools label { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
 .transfer-tools input[type=search] { flex: 1; min-width: 180px; padding: 7px 10px; border: 1px solid var(--bd2); border-radius: 8px; color: var(--ink); background: var(--bg-card); }
-.tx-transfer-suggestion { display: block; border: 0; background: transparent; padding: 2px 0; color: var(--a); font-size: 12px; cursor: pointer; }
+.tx-desc-content { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.tx-desc-content .tx-transfer-suggestion { margin-left: 8px; color: var(--a); background: rgba(var(--a-rgb), 0.08); border-color: rgba(var(--a-rgb), 0.28); white-space: nowrap; }
 .transfer-action > div { display: flex; gap: 6px; }
 .transfer-pair { font-size: 13px; }
 .transfer-list { overflow: auto; overscroll-behavior: contain; }

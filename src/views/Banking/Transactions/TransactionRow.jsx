@@ -44,7 +44,15 @@ export function TransactionRow({
         {isManual && <span className="tx-manual" title="Manually added">M</span>}
       </td>
       <td className="tx-desc">
-        <InlineDescEditor txnId={t.id} value={t.desc} note={t.note} onSave={saveDesc} />
+        <div className="tx-desc-content">
+          <InlineDescEditor txnId={t.id} value={t.desc} note={t.note} onSave={saveDesc} />
+          {suggestedTransfer && (
+            <button type="button" className="tx-btn tx-btn--sm tx-transfer-suggestion"
+              aria-haspopup="dialog" title="Review transfer match" onClick={() => onTransfer(t.id)}>
+              Match found
+            </button>
+          )}
+        </div>
       </td>
       <td style={{ overflow: 'hidden' }}>
         <InlinePayeePicker
@@ -69,7 +77,6 @@ export function TransactionRow({
           acceptingSuggestion={acceptingSuggestions}
           onRuleFeedback={pending?.codexReview && (pending.codexReview.rule_note || codexReviewFlag(pending.codexReview)) ? openRuleFeedback : undefined}
         />}
-        {suggestedTransfer && <button className="tx-transfer-suggestion" onClick={() => onTransfer(t.id)}>Match found · Review transfer ›</button>}
       </td>
       {accountTab === null && (
         <td title={acct?.name || 'Not linked to a bank account'}>
