@@ -9,6 +9,7 @@
 import { isOpenFlag } from '../utils/codexReport';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { useTransferReview } from './useTransferReview';
 import { useTransactions } from './useTransactions';
 import { supabase, createRule, createCategoryWithCode, updateOrgSetting, updateTransaction } from '../lib/supabase';
 import { suggestAccountCode } from '../utils/accountCodes';
@@ -25,6 +26,7 @@ function chunks(list, size = 100) {
 
 export function useCodexReport() {
   const { org, txns, setTxns, cats, setCats, catMap, accounts, rules, setRules, orgSettings, setOrgSettings } = useApp();
+  const transfers = useTransferReview();
   const { assignCategory } = useTransactions();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -275,7 +277,7 @@ export function useCodexReport() {
   const openFlags = rows.filter(isOpenFlag).length;
 
   return {
-    rows, openFlags, loading, unavailable, loadError, markReviewed, markAllReviewed, reallocate, reallocateToNew,
+    transfers, rows, openFlags, loading, unavailable, loadError, markReviewed, markAllReviewed, reallocate, reallocateToNew,
     dismissFlags, dismissProposal, acceptProposal, editProposal, dismissAccountProposal, acceptAccountProposal, editAccountProposal, moveProposalTo, setRemembered,
   };
 }

@@ -22,7 +22,7 @@ describe('transfer review', () => {
     expect(possible.every(p => p.ambiguous)).toBe(true);
     const linked = rows.map((t, i) => i < 2 ? { ...t, transfer_id: 'pair' } : t);
     const result = transferMatches(linked, accounts);
-    expect(result.matched).toEqual([{ out: linked[0], into: linked[1] }]);
+    expect(result.matched).toEqual([{ id: 'out:in', out: linked[0], into: linked[1] }]);
     expect(result.possible).toMatchObject([{ out: { id: 'alt2' }, into: { id: 'alt' }, ambiguous: false }]);
   });
 });
@@ -32,4 +32,18 @@ it('counts both bank movements individually and neither in combined cash flow', 
   expect(transactionFlows([...rows, { amt: -4 }, { amt: 2 }], null)).toEqual({ totalIn: 2, totalOut: -4 });
   expect(transactionFlows([rows[0]], 0).totalOut).toBe(-12.34);
   expect(transactionFlows([rows[1]], 1).totalIn).toBe(12.34);
+});
+
+it('dismisses only the selected pair and recalculates competing matches', () => {
+  const rows = [out, into, { ...into, id: 'other' }];
+  const result = transferMatches(rows, accounts, new Set(['out:in']));
+  expect(result.possible).toMatchObject([{ id: 'out:other', ambiguous: false }]);
+  expect(result.matched).toEqual([]);
+});
+
+it('suggests a matching reference without posting, even with automatic allocation enabled', () => {
+  const rows = [{ ...out, desc: 'Transfer to Savings #123456' }, { ...into, desc: 'Transfer from Everyday #123456' }];
+  expect(transferMatches(rows, accounts).possible).toMatchObject([{ reference: true }]);
+  expect(transferMatches(rows, accounts, null, false).possible).toEqual([]);
+  expect(transferMatches(rows.map(t => ({ ...t, transfer_id: 'confirmed' })), accounts, null, false).matched).toHaveLength(1);
 });

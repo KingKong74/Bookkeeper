@@ -11,8 +11,7 @@ import { useApp } from '../../context/AppContext';
 import { fmt } from '../../utils/helpers';
 import { buildCodexReport, reportSince, FLAG_LABELS, CONFIDENT } from '../../utils/codexReport';
 import { RuleBuilderModal } from '../../components/RuleBuilderModal';
-import { TransferMatches } from './Transactions/TransferMatches';
-import { transferMatches } from '../../utils/transferMatches';
+import { TransferMatches, TransferPair } from './Transactions/TransferMatches';
 import { SimilarFlags } from './SimilarFlags';
 import { similarFlagged } from '../../utils/similarFlags';
 import { suggestAccountCode, codeTaken } from '../../utils/accountCodes';
@@ -438,9 +437,12 @@ function RuleProposalDialog({ p, r, catMap, options, txns, busy, run, onClose, o
 }
 
 export function CodexReport({ report: r }) {
-  const { cats, setCats, catMap, txns, accounts, rules, setRules, org, orgSettings, toast } = useApp();
+  const { cats, setCats, catMap, txns, rules, setRules, org, orgSettings, toast } = useApp();
   const [transferView, setTransferView] = useState(null);
-  const pairs = useMemo(() => transferMatches(txns, accounts), [txns, accounts]);
+  const [transferPage, setTransferPage] = useState(0);
+  const [profitOnly, setProfitOnly] = useState(false);
+  const pairs = r.transfers;
+  const profitPairs = pairs.possible.filter(p => [p.out, p.into].some(t => ['income', 'expense'].includes(catMap[t.cat]?.t)));
   const [fixing, setFixing] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
   const closeConfirmation = useCallback(() => setConfirmation(null), []);
@@ -577,7 +579,7 @@ export function CodexReport({ report: r }) {
         <div className="acr-head-top">
           <div>
             <div className="acr-eyebrow">{lastReviewedAt ? `Since your last visit · ${stamp(since)}` : 'Last 30 days'}</div>
-            <h2>{report.total ? `Codex allocated ${plural(report.total, 'transaction')}` : 'Nothing new to review'}</h2>
+            <h2>{report.total ? `Codex allocated ${plural(report.total, 'transaction')}` : pairs.possible.length ? 'Transfers to review' : 'Nothing new to review'}</h2>
             <div className="acr-sub">
               {report.total ? (summary || 'No money moved yet.')
                 : enabled ? 'New Redbark transactions appear here once Codex has allocated them.'
@@ -612,16 +614,24 @@ export function CodexReport({ report: r }) {
       {(pairs.matched.length > 0 || pairs.possible.length > 0 || transferView) && (
         <section className="card acr-sec">
           <div className="acr-sec-h">
-            <h3>Transfers</h3>
-            <span className="acr-note">All dates · Each matched pair stays out of income and expenses.</span>
-            <button className="acr-btn acr-btn-sm acr-right" onClick={() => setTransferView('matched')}>
-              {pairs.matched.length} matched
-            </button>
-            <button className="acr-btn acr-btn-sm" onClick={() => setTransferView('possible')}>
-              Review {pairs.possible.length} possible
-            </button>
+            <h3>Transfer suggestions</h3>
+            <span className="acr-note">{pairs.possible.length} open · Equal amounts within three days</span>
+            {!!pairs.matched.length && <button className="acr-btn acr-btn-sm acr-right" onClick={() => setTransferView('matched')}>
+              View {pairs.matched.length} matched
+            </button>}
+            {!pairs.busy && !profitOnly && dismissAll(pairs.possible, 'transfer suggestion', pairs.dismissAll, 'Neither bank entry will change.')}
           </div>
-          {transferView && <TransferMatches startMatched={transferView === 'matched'} onClose={() => setTransferView(null)} />}
+          {pairs.possible.length > 0 && <>
+            <div className="transfer-tools">
+              <p>Accept a pair to exclude both entries from income and expenses. Dismiss leaves both entries unchanged.</p>
+              <label><input type="checkbox" checked={profitOnly} onChange={e => { setProfitOnly(e.target.checked); setTransferPage(0); }} />
+                Only pairs affecting income or expenses ({profitPairs.length})</label>
+            </div>
+            {profitOnly && !profitPairs.length && <p className="acr-empty">No remaining pairs affect income or expenses.</p>}
+            <Paged rows={profitOnly ? profitPairs : pairs.possible} page={transferPage} setPage={setTransferPage}
+              render={pair => <TransferPair key={pair.id} pair={pair} transfers={pairs} />} />
+          </>}
+          {transferView && <TransferMatches transfers={pairs} onClose={() => setTransferView(null)} />}
         </section>
       )}
 

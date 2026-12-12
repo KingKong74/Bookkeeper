@@ -117,3 +117,22 @@ export async function setTransferMatch(orgId, out, into) {
   });
   if (error) throw error;
 }
+
+export async function fetchTransferDismissals(orgId) {
+  const ids = new Set();
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase.from('transfer_dismissals').select('outgoing,incoming')
+      .eq('org_id', orgId).order('outgoing').order('incoming').range(from, from + PAGE - 1);
+    if (error) throw error;
+    for (const row of data) ids.add(row.outgoing + ':' + row.incoming);
+    if (data.length < PAGE) return ids;
+  }
+}
+
+export async function dismissTransferPairs(orgId, pairs) {
+  const { error } = await supabase.from('transfer_dismissals').upsert(
+    pairs.map(({ out, into }) => ({ org_id: orgId, outgoing: out.id, incoming: into.id })),
+    { ignoreDuplicates: true }
+  );
+  if (error) throw error;
+}

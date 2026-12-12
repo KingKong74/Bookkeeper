@@ -26,12 +26,13 @@ import { SUPPRESS_KEY_PAYEE, SUPPRESS_KEY_CAT, recordSuppression, isSuppressed }
 
 const CAT_TYPE_ORDER = ['income', 'expense', 'asset', 'liability', 'equity'];
 
-export function Transactions({ defaultAccountTab = null, onClearDefaultTab, drill, onClearDrill, onNavigate }) {
+export function Transactions({ transfers, defaultAccountTab = null, onClearDefaultTab, drill, onClearDrill, onNavigate }) {
   const { txns, setTxns, cats, setCats, catMap, rules, payees, setPayees,
           accounts, setJournals, toast, org, user, PALETTE, merchantHints, orgSettings } = useApp();
 
   const { reviews, approveChunks, dismiss: dismissCodex, requestReview } = useCodexReviews();
   const [transferView, setTransferView] = useState(null);
+  const suggestedIds = useMemo(() => new Set(transfers.possible.flatMap(p => [p.out.id, p.into.id])), [transfers.possible]);
   const [requestingReview, setRequestingReview] = useState(false);
   const [reviewStatus, setReviewStatus] = useState('');
   const [approvalProgress, setApprovalProgress] = useState(null);
@@ -554,8 +555,8 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, dril
   return (
     <>
       <div className="tx-page">
-        {transferView !== null && <TransferMatches initialId={transferView} onClose={() => setTransferView(null)} />}
-        <TransactionFilters onTransfers={() => { clearSel(); setTransferView(''); }}
+        {transferView !== null && <TransferMatches transfers={transfers} initialId={transferView} onClose={() => setTransferView(null)} />}
+        <TransactionFilters
           accounts={accounts} txns={txns}
           accountTab={accountTab} switchAccount={switchAccount} unlinkedCount={unlinkedCount}
           recon={recon}
@@ -613,7 +614,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, dril
             </thead>
             <tbody>
               {pageRows.map(t => (
-                <TransactionRow onTransfer={setTransferView}
+                <TransactionRow suggestedTransfer={suggestedIds.has(t.id)} onTransfer={id => { clearSel(); setTransferView(id); }}
                   key={t.id}
                   t={t}
                   cats={cats} catMap={catMap} payees={payees} setPayees={setPayees}

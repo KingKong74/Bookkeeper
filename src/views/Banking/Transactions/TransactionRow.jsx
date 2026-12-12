@@ -3,7 +3,6 @@
  * Single ledger row — date, description, payee, category chip, source account,
  * optional running balance, signed amount, actions.
  */
-import React from 'react';
 import { codexReviewFlag } from '../../../utils/codexDigest';
 import { fmt, fmtAcct } from '../../../utils/helpers';
 import { InlineCatPicker }  from './InlineCatPicker';
@@ -12,7 +11,7 @@ import { InlineDescEditor }  from './InlineDescEditor';
 import { shortDate } from './transactionHelpers';
 
 export function TransactionRow({
-  onTransfer, t, cats, catMap, payees, setPayees, accounts, accountTab,
+  suggestedTransfer, onTransfer, t, cats, catMap, payees, setPayees, accounts, accountTab,
   pendingCatMap, justAllocated, selected,
   allocateCat, allocatePayee, saveDesc, handleCreateCat,
   acceptSuggestion, dismissSuggestion, acceptingSuggestions,
@@ -55,7 +54,7 @@ export function TransactionRow({
         />
       </td>
       <td style={{ overflow: 'visible' }}>
-        {t.transfer_id ? <button className="tx-btn tx-btn--sm" onClick={() => onTransfer(t.transfer_id)}>Matched transfer</button> : <InlineCatPicker
+        {t.transfer_id ? <button className="tx-btn tx-btn--sm" onClick={() => onTransfer(t.id)}>Matched transfer</button> : <InlineCatPicker
           txnId={t.id}
           currentCatId={t.cat}
           cats={cats || []}
@@ -70,6 +69,7 @@ export function TransactionRow({
           acceptingSuggestion={acceptingSuggestions}
           onRuleFeedback={pending?.codexReview && (pending.codexReview.rule_note || codexReviewFlag(pending.codexReview)) ? openRuleFeedback : undefined}
         />}
+        {suggestedTransfer && <button className="tx-transfer-suggestion" onClick={() => onTransfer(t.id)}>Suggested transfer ›</button>}
       </td>
       {accountTab === null && (
         <td title={acct?.name || 'Not linked to a bank account'}>

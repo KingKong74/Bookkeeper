@@ -110,7 +110,7 @@ function LedgerShell() {
   function renderView() {
     switch (view) {
       case 'dashboard':    return <Dashboard       onNavigate={navigateTo} />;
-      case 'transactions': return <Transactions defaultAccountTab={defaultAccountTab} onClearDefaultTab={() => setDefaultAccountTab(null)} drill={transactionDrill} onClearDrill={() => setTransactionDrill(null)} onNavigate={navigateTo} />;
+      case 'transactions': return <Transactions transfers={report.transfers} defaultAccountTab={defaultAccountTab} onClearDefaultTab={() => setDefaultAccountTab(null)} drill={transactionDrill} onClearDrill={() => setTransactionDrill(null)} onNavigate={navigateTo} />;
       case 'approve':      return <AutoCategorise onNavigate={navigateTo} report={report} />;
       case 'import':       return <ImportStatement onNavigate={navigateTo} initialParsedFiles={sandboxParsedFiles} onClearInitial={() => setSandboxParsedFiles(null)} />;
       case 'accounts':     return <BankAccounts

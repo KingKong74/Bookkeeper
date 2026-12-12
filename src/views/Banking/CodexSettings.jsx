@@ -11,7 +11,7 @@ import { useApp } from '../../context/AppContext';
 import { supabase, updateOrgSetting } from '../../lib/supabase';
 
 const RUN_LIMIT = 48;
-const DEFAULTS = { enabled: false, autoApply: true, matchTransfers: false, instructions: '', facts: [], minConfidence: 0, proposeRules: true, quality: 'fast' };
+const DEFAULTS = { enabled: false, autoApply: true, matchTransfers: true, instructions: '', facts: [], minConfidence: 0, proposeRules: true, quality: 'fast' };
 const QUALITY = [
   ['fast', 'Fast', 'Light reasoning. Right for most bank feeds.'],
   ['balanced', 'Balanced', 'Thinks more. Slower, for trickier books.'],
@@ -264,8 +264,8 @@ export function CodexSettings({ onNavigate, rows = [], onRemember }) {
                 <button type="button" className="cxa-btn cxa-btn-sm" onClick={() => onNavigate('rules')}>Manage</button>
               </li>
               <li>
-                <div><b>Match transfers</b><span>During automatic allocation, link same-day bank transfers with matching references and recurring card repayments between your accounts. Unmatched pairs stay separate.</span></div>
-                <Switch checked={draft.matchTransfers} onChange={matchTransfers => set({ matchTransfers })} label="Match transfers automatically" />
+                <div><b>Suggest transfers</b><span>Show possible pairs between your accounts. Only your approval links the entries.</span></div>
+                <Switch checked={draft.matchTransfers} onChange={matchTransfers => set({ matchTransfers })} label="Suggest transfers" />
               </li>
               <li>
                 <div><b>Past allocations</b><span>How you allocated the same description before</span></div>
