@@ -20,3 +20,18 @@ describe('checked and moved rows leave the report lists', () => {
   it('keeps only unchecked rule rows', () => expect(report.ruleGroups.flatMap(g => g.rows.map(r => r.id))).toEqual(['7']));
   it('still counts everything allocated in the window', () => expect(report.counts).toEqual({ rule: 2, codex: 3, flagged: 3 }));
 });
+
+it('dismisses a flag without approving it or clearing separate proposals', () => {
+  const dismissed = row('1', 'flagged', {
+    flag_dismissed: true,
+    proposal: { keyword: 'coffee', category_id: 'c' },
+    account_proposal: { label: 'Coffee', type: 'expense' },
+  });
+  const report = buildCodexReport({ rows: [dismissed], cats: [{ id: 'c', l: 'Food' }], now });
+  expect(report.flagged).toEqual([]);
+  expect(report.toReview).toEqual([]);
+  expect(report.accuracy).toBeNull();
+  expect(report.total).toBe(1);
+  expect(report.accountProposals[0].rowIds).toEqual(['1']);
+  expect(report.proposals[0].rowIds).toEqual(['1']);
+});

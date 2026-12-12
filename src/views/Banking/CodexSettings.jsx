@@ -5,6 +5,7 @@
  * organisations.settings.codexAllocation; the worker receives it through get_codex_allocation_batch
  * (migration 024). "Run now" queues recent uncategorised transactions for the next run.
  */
+import { isOpenFlag } from '../../utils/codexReport';
 import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { supabase, updateOrgSetting } from '../../lib/supabase';
@@ -64,7 +65,7 @@ export function CodexSettings({ onNavigate, rows = [], onRemember }) {
     const since = now - 30 * 864e5;
     const recent = rows.filter(row => Date.parse(row.allocated_at) >= since);
     const last = rows.reduce((max, row) => (row.allocated_at > max ? row.allocated_at : max), '');
-    const open = rows.filter(row => row.method === 'flagged' && !row.reviewed_at && !row.corrected_to).length;
+    const open = rows.filter(isOpenFlag).length;
     return { recent: recent.length, last, open };
   }, [rows, now]);
 

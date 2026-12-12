@@ -6,6 +6,7 @@
  * as the Transactions screen; the database trigger records the correction, and the row is
  * patched locally so the report updates at once.
  */
+import { isOpenFlag } from '../utils/codexReport';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useTransactions } from './useTransactions';
@@ -13,7 +14,7 @@ import { supabase, createRule, createCategoryWithCode, updateOrgSetting, updateT
 import { suggestAccountCode } from '../utils/accountCodes';
 import { postCategoryJournal } from '../services/journalService';
 
-const COLUMNS = 'id, transaction_id, method, category_id, rule_keyword, confidence, reason, review_flag, proposal, account_proposal, remember, allocated_at, reviewed_at, corrected_to, corrected_at, transactions!inner(id, description, amount, date, category_id, account_id)';
+const COLUMNS = '*, transactions!inner(id, description, amount, date, category_id, account_id)';
 const MISSING = new Set(['42P01', 'PGRST205', 'PGRST200']);
 
 function chunks(list, size = 100) {
@@ -191,14 +192,16 @@ export function useCodexReport() {
     if (moved.size < list.length) throw new Error(`${list.length - moved.size} could not be moved.`);
   };
 
-  const dismissProposal = async rowIds => {
-    for (const part of chunks(rowIds)) {
-      const { error } = await supabase.from('codex_allocations').update({ proposal: null })
+  const dismiss = async (ids, changes) => {
+    for (const part of chunks(ids)) {
+      const { error } = await supabase.from('codex_allocations').update(changes)
         .eq('org_id', org.id).in('id', part);
       if (error) throw error;
+      patch(part, row => ({ ...row, ...changes }));
     }
-    patch(rowIds, row => ({ ...row, proposal: null }));
   };
+  const dismissFlags = ids => dismiss(ids, { flag_dismissed: true });
+  const dismissProposal = ids => dismiss(ids, { proposal: null });
 
   /** Change a proposed rule's keyword or category. Matching another proposal merges the two. */
   const editProposal = async (rowIds, { keyword, categoryId, note = null }) => {
@@ -234,14 +237,7 @@ export function useCodexReport() {
     return category;
   };
 
-  const dismissAccountProposal = async rowIds => {
-    for (const part of chunks(rowIds)) {
-      const { error } = await supabase.from('codex_allocations').update({ account_proposal: null })
-        .eq('org_id', org.id).in('id', part);
-      if (error) throw error;
-    }
-    patch(rowIds, row => ({ ...row, account_proposal: null }));
-  };
+  const dismissAccountProposal = ids => dismiss(ids, { account_proposal: null });
 
   /** Create the account Codex suggested and move its transactions there. */
   const acceptAccountProposal = async proposal => {
@@ -276,10 +272,10 @@ export function useCodexReport() {
     patch([rowId], row => ({ ...row, remember }));
   };
 
-  const openFlags = rows.filter(row => row.method === 'flagged' && !row.reviewed_at && !row.corrected_to).length;
+  const openFlags = rows.filter(isOpenFlag).length;
 
   return {
     rows, openFlags, loading, unavailable, loadError, markReviewed, markAllReviewed, reallocate, reallocateToNew,
-    dismissProposal, acceptProposal, editProposal, dismissAccountProposal, acceptAccountProposal, editAccountProposal, moveProposalTo, setRemembered,
+    dismissFlags, dismissProposal, acceptProposal, editProposal, dismissAccountProposal, acceptAccountProposal, editAccountProposal, moveProposalTo, setRemembered,
   };
 }

@@ -509,6 +509,20 @@ export function CodexReport({ report: r }) {
     if (await run(`ok:${row.id}`, () => r.markReviewed([row.id]))) setSimilar(matches.length ? { row, ids: matches.map(m => m.id) } : null);
   }
 
+  function dismissAll(items, label, dismiss, explanation) {
+    if (!items.length) return null;
+    const key = 'dismiss:' + label;
+    const count = plural(items.length, label);
+    return (
+      <button className="acr-btn acr-btn-sm" disabled={Boolean(busy)} aria-label={`Dismiss all ${count}`}
+        onClick={() => {
+          if (window.confirm(`Dismiss all ${count}? ${explanation}`)) {
+            run(key, () => dismiss(items.flatMap(item => item.rowIds ?? [item.id])), `Dismissed ${count}.`);
+          }
+        }}>{busy === key ? 'Dismissing…' : 'Dismiss all'}</button>
+    );
+  }
+
   const flagRow = row => {
     return (
       <div key={row.id} className="acr-row acr-row-flag">
@@ -518,12 +532,15 @@ export function CodexReport({ report: r }) {
         <span className={`acr-amt${row.transactions.amount > 0 ? ' pos' : ''}`}>{money(Number(row.transactions.amount))}</span>
         <div className="acr-acts">
           {row.transactions.category_id && (
-            <button className="acr-btn acr-btn-ok" disabled={busy === `ok:${row.id}`}
+            <button className="acr-btn acr-btn-ok" disabled={Boolean(busy)}
               onClick={() => looksRight(row)}>Looks right</button>
           )}
           <button className="acr-btn" onClick={() => setFixing(fixing === row.id ? null : row.id)}>
             {row.transactions.category_id ? 'Wrong?' : 'Allocate…'}
           </button>
+          <button className="acr-btn acr-btn-ghost" disabled={Boolean(busy)}
+            title="Leave the transaction unchanged and exclude this guess from future examples"
+            onClick={() => run(`dismiss:${row.id}`, () => r.dismissFlags([row.id]), 'Flag dismissed without approval.')}>Dismiss</button>
         </div>
         {fixing === row.id && <Reallocate row={row} options={options} onSave={save} onSaveNew={saveNew} onCancel={() => setFixing(null)} />}
       </div>
@@ -551,7 +568,7 @@ export function CodexReport({ report: r }) {
                 <span>kept as allocated · last 30 days</span>
               </div>
             )}
-            <button className="acr-btn acr-btn-primary" disabled={!report.toReview.length || busy === 'all'}
+            <button className="acr-btn acr-btn-primary" disabled={!report.toReview.length || Boolean(busy)}
               onClick={() => run('all', () => r.markAllReviewed(report.toReview), 'Marked as reviewed.')}>
               {busy === 'all' ? 'Saving…' : 'Mark as reviewed'}
             </button>
@@ -575,8 +592,9 @@ export function CodexReport({ report: r }) {
           {report.flagged.length > 0 && (
             <section className="card acr-sec">
               <div className="acr-sec-h">
-                <h3>Flagged</h3><span className="acr-note">Best guess applied. Check these first.</span>
+                <h3>Flagged</h3><span className="acr-note">Dismiss to leave the transaction unchanged without teaching Codex.</span>
                 <span className="acr-right">{report.flagged.length} open</span>
+                {dismissAll(report.flagged, 'flag', r.dismissFlags, 'Transactions stay unchanged. Codex will skip these guesses in future examples.')}
               </div>
               <SimilarFlags prompt={similar} flagged={report.flagged} catMap={catMap} busy={busy} onClose={() => setSimilar(null)}
                 onConfirm={async ids => { if (await run('similar', () => r.markReviewed(ids), `Marked ${ids.length} more as right.`)) setSimilar(null); }} />
@@ -657,7 +675,9 @@ export function CodexReport({ report: r }) {
           {/* ── New accounts ── */}
           {report.accountProposals.length > 0 && (
             <section className="card acr-sec">
-              <div className="acr-sec-h"><h3>Codex suggests new accounts</h3><span className="acr-right">{report.accountProposals.length} open</span></div>
+              <div className="acr-sec-h"><h3>Codex suggests new accounts</h3><span className="acr-right">{report.accountProposals.length} open</span>
+              {dismissAll(report.accountProposals, 'account suggestion', r.dismissAccountProposal, 'No accounts will be created or transactions moved.')}
+            </div>
               <div className="acr-scroll">
               {report.accountProposals.map(p => (
                 <AccountProposal key={p.key} p={p} r={r} catMap={catMap} cats={cats} options={options} existing={existing} busy={busy} run={run} />
@@ -668,7 +688,9 @@ export function CodexReport({ report: r }) {
 
           {/* ── Rule proposals ── */}
           <section className="card acr-sec">
-            <div className="acr-sec-h"><h3>Codex proposes rules</h3><span className="acr-right">{report.proposals.length} open</span></div>
+            <div className="acr-sec-h"><h3>Codex proposes rules</h3><span className="acr-right">{report.proposals.length} open</span>
+              {dismissAll(report.proposals, 'rule proposal', r.dismissProposal, 'No rules will be saved.')}
+            </div>
             {report.proposals.length === 0 && <p className="acr-empty">No rule proposals. Codex suggests one when a merchant keeps landing in the same category.</p>}
             <div className="acr-scroll">
             {report.proposals.map(p => (

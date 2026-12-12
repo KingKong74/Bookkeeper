@@ -22,7 +22,7 @@ export function similarFlagged(row, flagged) {
   const sign = Math.sign(Number(row.transactions?.amount) || 0);
   if (!key || !category) return [];
   return flagged.filter(other => other.id !== row.id
-    && !other.reviewed_at && !other.corrected_to
+    && !other.flag_dismissed && !other.reviewed_at && !other.corrected_to
     && other.transactions?.category_id === category
     && Math.sign(Number(other.transactions?.amount) || 0) === sign
     && merchantKey(other.transactions?.description) === key);

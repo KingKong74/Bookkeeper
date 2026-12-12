@@ -24,6 +24,10 @@ export function reportSince(lastReviewedAt, now = Date.now()) {
   return lastReviewedAt ? time(lastReviewedAt) : now - 30 * DAY;
 }
 
+export function isOpenFlag(row) {
+  return row.method === 'flagged' && !row.flag_dismissed && !row.reviewed_at && !row.corrected_to;
+}
+
 export function buildCodexReport({ rows = [], cats = [], txns = [], rules = [], since = 0, now = Date.now() }) {
   const catById = new Map(cats.map(c => [c.id, c]));
   const current = row => row.transactions?.category_id ?? null;
@@ -41,7 +45,7 @@ export function buildCodexReport({ rows = [], cats = [], txns = [], rules = [], 
 
   // Keep unresolved flags visible even when they predate the report window.
   const flagged = rows
-    .filter(row => row.method === 'flagged' && !resolved(row))
+    .filter(isOpenFlag)
     .sort(byDate);
 
   // Codex judgement: lowest confidence first; the confident tail is only counted.
@@ -89,7 +93,7 @@ export function buildCodexReport({ rows = [], cats = [], txns = [], rules = [], 
   const whereItWent = [...spend.values()].filter(entry => entry.total > 0.005).sort((a, b) => b.total - a.total);
 
   // Accuracy: of the last 30 days' applied categories, how many are still where Codex put them.
-  const recent = rows.filter(row => row.category_id && time(row.allocated_at) > now - 30 * DAY);
+  const recent = rows.filter(row => (!row.flag_dismissed || row.corrected_to) && row.category_id && time(row.allocated_at) > now - 30 * DAY);
   const kept = recent.filter(row => !row.corrected_to).length;
   const accuracy = recent.length ? { pct: (kept / recent.length) * 100, kept, total: recent.length } : null;
 
@@ -158,6 +162,6 @@ export function buildCodexReport({ rows = [], cats = [], txns = [], rules = [], 
     proposals: ruleProposals,
     accountProposals,
     learned,
-    toReview: rows.filter(row => !row.reviewed_at && (time(row.allocated_at) > since || row.method === 'flagged')).map(row => row.id),
+    toReview: rows.filter(row => !row.flag_dismissed && !row.reviewed_at && (time(row.allocated_at) > since || row.method === 'flagged')).map(row => row.id),
   };
 }
