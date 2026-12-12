@@ -14,7 +14,7 @@ import { supabase, createRule, createCategoryWithCode, updateOrgSetting, updateT
 import { suggestAccountCode } from '../utils/accountCodes';
 import { postCategoryJournal } from '../services/journalService';
 
-const COLUMNS = '*, transactions!inner(id, description, amount, date, category_id, account_id)';
+const COLUMNS = '*, transactions!inner(id, transfer_id, description, amount, date, category_id, account_id)';
 const MISSING = new Set(['42P01', 'PGRST205', 'PGRST200']);
 
 function chunks(list, size = 100) {
@@ -56,7 +56,7 @@ export function useCodexReport() {
             .range(offset, offset + pageSize - 1);
           if (!active || revision.current !== startedAt) return;
           if (error) throw error;
-          data.push(...(page || []));
+          data.push(...(page || []).filter(row => !row.transactions.transfer_id));
           if (!page || page.length < pageSize) break;
         }
         if (!active) return;

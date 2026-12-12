@@ -376,13 +376,13 @@ export function TransactionModal({ txnId, onClose }) {
               <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12 }}>
                 <div className="field">
                   <label>Date</label>
-                  <input type="date" value={form.date} onChange={e => f('date', e.target.value)} />
+                  <input type="date" disabled={!!txn.transfer_id} value={form.date} onChange={e => f('date', e.target.value)} />
                 </div>
                 <div className="field">
                   <label>Amount</label>
                   <div style={{ position:'relative' }}>
                     <span style={{ position:'absolute', left:9, top:'50%', transform:'translateY(-50%)', color:'var(--stone)', fontSize:13, pointerEvents:'none' }}>$</span>
-                    <input type="number" step="0.01" value={form.amt} style={{ paddingLeft:22 }} onChange={e => f('amt', e.target.value)} />
+                    <input type="number" disabled={!!txn.transfer_id} step="0.01" value={form.amt} style={{ paddingLeft:22 }} onChange={e => f('amt', e.target.value)} />
                   </div>
                 </div>
               </div>
@@ -408,27 +408,27 @@ export function TransactionModal({ txnId, onClose }) {
                   />
                 </div>
                 <div style={{ position:'relative' }}>
-                  <SearchSelect
+                  {txn.transfer_id ? <p>Matched transfer. Unmatch before changing the allocation.</p> : <SearchSelect
                     label="Category"
                     value={form.cat}
                     onChange={v => f('cat', v)}
                     options={catOptions}
                     placeholder="Search categories…"
                     emptyLabel="— Unallocated —"
-                  />
+                  />}
                 </div>
               </div>
 
               {/* ── Bank account allocation ── */}
               <div style={{ position:'relative' }}>
-                <SearchSelect
+                {txn.transfer_id ? <p>{acctList.find(a => a.id === txn.account_id)?.name}</p> : <SearchSelect
                   label="Bank account"
                   value={form.account_id}
                   onChange={v => f('account_id', v)}
                   options={acctOptions}
                   placeholder="Search accounts…"
                   emptyLabel="— Unlinked —"
-                />
+                />}
               </div>
             </div>
 

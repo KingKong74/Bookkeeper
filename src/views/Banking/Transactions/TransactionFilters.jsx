@@ -23,6 +23,7 @@ function Money({ n }) {
 }
 
 export function TransactionFilters({
+  onTransfers,
   accounts, txns, accountTab, switchAccount, unlinkedCount,
   recon,
   allocTab, setAllocTab, matchingCount, categorisedCount,
@@ -138,6 +139,7 @@ export function TransactionFilters({
           <span>{hasDateFilter ? dateLabel : 'All dates'}</span>
         </div>
         <div className="tx-head-actions">
+          <button className="tx-btn" onClick={onTransfers}>Match transfers</button>
           <button className="tx-btn" disabled={!canRunCodex} onClick={runCodexReview}>Run Codex review</button>
           {onPayees && <button className="tx-btn" onClick={onPayees}>Payees</button>}
           {onImport && <button className="tx-btn" onClick={onImport}>Import statement</button>}

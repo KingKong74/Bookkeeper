@@ -17,6 +17,8 @@ import { updateTransaction, deleteTransaction, createCategory, createCategoryWit
 import { upsertPayee } from '../../../services/categoryService';
 import { fetchJournals, postCategoryJournal } from '../../../services/journalService';
 import { logAudit } from '../../../lib/audit';
+import { transactionFlows } from '../../../utils/transferMatches';
+import { TransferMatches } from './TransferMatches';
 import { TransactionFilters } from './TransactionFilters';
 import { TransactionRow }     from './TransactionRow';
 import { DeleteToast }        from './DeleteToast';
@@ -29,6 +31,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, dril
           accounts, setJournals, toast, org, user, PALETTE, merchantHints, orgSettings } = useApp();
 
   const { reviews, approveChunks, dismiss: dismissCodex, requestReview } = useCodexReviews();
+  const [transferView, setTransferView] = useState(null);
   const [requestingReview, setRequestingReview] = useState(false);
   const [reviewStatus, setReviewStatus] = useState('');
   const [approvalProgress, setApprovalProgress] = useState(null);
@@ -176,10 +179,9 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, dril
 
   const recon = useMemo(() => {
     const total = baseFt.length, matched = baseFt.filter(t => !!t.cat).length;
-    const totalIn  = baseFt.filter(t => t.amt > 0).reduce((s, t) => s + t.amt, 0);
-    const totalOut = baseFt.filter(t => t.amt < 0).reduce((s, t) => s + t.amt, 0);
+    const { totalIn, totalOut } = transactionFlows(baseFt, accountTab);
     return { total, matched, unmatched: total - matched, pct: total > 0 ? Math.round(matched / total * 100) : 0, totalIn, totalOut };
-  }, [baseFt]);
+  }, [baseFt, accountTab]);
 
   const matchingTxns = useMemo(() => {
     let ft = baseFt;
@@ -238,10 +240,11 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, dril
 
   useEffect(() => {
     function onKeyDown(event) {
+      if (event.target.closest?.('dialog')) return;
       if ((event.ctrlKey || event.metaKey) && event.key === 'a' &&
         !event.target.matches('input,textarea,select,[contenteditable="true"]')) {
         event.preventDefault();
-        setSelected(previous => new Set([...previous, ...pageRows.map(t => t.id)]));
+        setSelected(previous => new Set([...previous, ...pageRows.filter(t => !t.transfer_id).map(t => t.id)]));
       }
       if (event.key === 'Escape') setSelected(new Set());
     }
@@ -528,7 +531,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, dril
     const clicked = lastClickedIdx.current;
     if (e.shiftKey && clicked?.key === pageKey && clicked.index === pageIndex && pageRows[clicked.row]?.id === clicked.id) {
       const lo = Math.min(clicked.row, idx), hi = Math.max(clicked.row, idx);
-      setSelected(previous => new Set([...previous, ...pageRows.slice(lo, hi + 1).map(t => t.id)]));
+      setSelected(previous => new Set([...previous, ...pageRows.slice(lo, hi + 1).filter(t => !t.transfer_id).map(t => t.id)]));
     } else {
       setSelected(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
       lastClickedIdx.current = { key: pageKey, index: pageIndex, row: idx, id };
@@ -538,6 +541,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, dril
     setSelected(previous => {
       const next = new Set(previous);
       for (const t of pageRows) {
+        if (t.transfer_id) continue;
         if (checked) next.add(t.id);
         else next.delete(t.id);
       }
@@ -550,7 +554,8 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, dril
   return (
     <>
       <div className="tx-page">
-        <TransactionFilters
+        {transferView !== null && <TransferMatches initialId={transferView} onClose={() => setTransferView(null)} />}
+        <TransactionFilters onTransfers={() => { clearSel(); setTransferView(''); }}
           accounts={accounts} txns={txns}
           accountTab={accountTab} switchAccount={switchAccount} unlinkedCount={unlinkedCount}
           recon={recon}
@@ -590,7 +595,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, dril
               <tr>
                 <th className="tx-nosort">
                   <input type="checkbox" className="tx-check" aria-label="Select transactions on this page"
-                    checked={pageRows.length > 0 && pageRows.every(t => selected.has(t.id))}
+                    checked={pageRows.some(t => !t.transfer_id) && pageRows.every(t => t.transfer_id || selected.has(t.id))}
                     onChange={event => selectPage(event.target.checked)} />
                 </th>
                 {[['date', 'Date'], ['desc', 'Description'], ['payee', 'Payee'], ['cat', 'Category']].map(([col, label]) => (
@@ -608,7 +613,7 @@ export function Transactions({ defaultAccountTab = null, onClearDefaultTab, dril
             </thead>
             <tbody>
               {pageRows.map(t => (
-                <TransactionRow
+                <TransactionRow onTransfer={setTransferView}
                   key={t.id}
                   t={t}
                   cats={cats} catMap={catMap} payees={payees} setPayees={setPayees}

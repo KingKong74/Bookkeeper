@@ -222,8 +222,10 @@ export function AppProvider({ children }) {
       setCategories(cats.map(normaliseCat));
       setJournals(jnls);
       setTransactions(txns.map(normaliseTxn));
+      return true;
     } catch (e) {
       console.warn('Background refresh failed:', e.message);
+      return false;
     }
   }
 

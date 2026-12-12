@@ -24,6 +24,7 @@ export async function fetchTransactions(orgId, from, to) {
       .gte('date', from)
       .lte('date', to)
       .order('date', { ascending: false })
+      .order('id')
       .range(offset, offset + PAGE - 1);
     if (usePendingFilter) q = q.eq('pending_import', false);
     const { data, error } = await q;
@@ -106,4 +107,13 @@ export async function bulkImportTransactions(orgId, transactions) {
   }
 
   return { inserted, skipped: transactions.length - inserted };
+}
+
+/** Both statement entries must still match the versions the user reviewed. */
+export async function setTransferMatch(orgId, out, into) {
+  const { error } = await supabase.rpc('set_transfer_match', {
+    target_org: orgId, outgoing: out.id, incoming: into.id,
+    outgoing_version: out.updated_at, incoming_version: into.updated_at, undo_id: out.transfer_id || null,
+  });
+  if (error) throw error;
 }

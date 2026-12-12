@@ -12,7 +12,7 @@ import { InlineDescEditor }  from './InlineDescEditor';
 import { shortDate } from './transactionHelpers';
 
 export function TransactionRow({
-  t, cats, catMap, payees, setPayees, accounts, accountTab,
+  onTransfer, t, cats, catMap, payees, setPayees, accounts, accountTab,
   pendingCatMap, justAllocated, selected,
   allocateCat, allocatePayee, saveDesc, handleCreateCat,
   acceptSuggestion, dismissSuggestion, acceptingSuggestions,
@@ -37,8 +37,8 @@ export function TransactionRow({
 
   return (
     <tr className={cls}>
-      <td onClick={e => toggleSelect(e, t.id)} style={{ cursor: 'pointer' }}>
-        <input type="checkbox" className="tx-check" checked={isSelected} onChange={() => {}} />
+      <td onClick={e => !t.transfer_id && toggleSelect(e, t.id)} style={{ cursor: 'pointer' }}>
+        <input type="checkbox" disabled={!!t.transfer_id} className="tx-check" checked={isSelected} onChange={() => {}} />
       </td>
       <td className="tx-date" title={t.date}>
         {shortDate(t.date)}
@@ -55,7 +55,7 @@ export function TransactionRow({
         />
       </td>
       <td style={{ overflow: 'visible' }}>
-        <InlineCatPicker
+        {t.transfer_id ? <button className="tx-btn tx-btn--sm" onClick={() => onTransfer(t.transfer_id)}>Matched transfer</button> : <InlineCatPicker
           txnId={t.id}
           currentCatId={t.cat}
           cats={cats || []}
@@ -69,7 +69,7 @@ export function TransactionRow({
           onDismissSuggestion={pending?.codexReview ? () => dismissSuggestion(t.id) : undefined}
           acceptingSuggestion={acceptingSuggestions}
           onRuleFeedback={pending?.codexReview && (pending.codexReview.rule_note || codexReviewFlag(pending.codexReview)) ? openRuleFeedback : undefined}
-        />
+        />}
       </td>
       {accountTab === null && (
         <td title={acct?.name || 'Not linked to a bank account'}>
@@ -93,7 +93,7 @@ export function TransactionRow({
       </td>
       <td className="tx-actions">
         <button title="Open details" onClick={e => { e.stopPropagation(); setDetailId(t.id); }}>⋯</button>
-        <button className="del" title="Delete" onClick={e => requestDelete(e, t)}>×</button>
+        {!t.transfer_id && <button className="del" title="Delete" onClick={e => requestDelete(e, t)}>×</button>}
       </td>
     </tr>
   );
